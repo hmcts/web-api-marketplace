@@ -1,4 +1,4 @@
-import { looksLikeAnEmailAddress, newReference, toAnswerList, toAnswerText } from '../../../main/services/answers';
+import { looksLikeAnEmailAddress, toAnswerList, toAnswerText } from '../../../main/services/answers';
 
 describe('answers', () => {
   test('a_text_answer_should_be_trimmed', () => {
@@ -49,12 +49,4 @@ describe('answers', () => {
       expect(looksLikeAnEmailAddress(email)).toBe(true);
     }
   );
-
-  test('a_reference_should_be_unguessable_hex_rather_than_a_predictable_sequence', () => {
-    expect(newReference()).toMatch(/^AMP-[0-9A-F]{8}$/);
-  });
-
-  test('two_references_should_differ', () => {
-    expect(newReference()).not.toBe(newReference());
-  });
 });

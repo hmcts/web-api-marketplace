@@ -5,7 +5,6 @@ import { AppRequest } from '../interfaces/AppRequest';
 import { Logger } from '../modules/logging';
 import { requireSignIn } from '../modules/session';
 import { Application, BackendError, listApplications, ownerOf } from '../services/Applications';
-import { statusText } from '../services/LocalRequests';
 import { sendEmail } from '../services/Notify';
 import {
   CALL_VOLUMES,
@@ -23,6 +22,7 @@ import {
   listProductionRequests,
   submitProductionRequest,
 } from '../services/ProductionRequests';
+import { statusText } from '../services/RequestStatus';
 import { SignedInUser } from '../services/SignIn';
 import { FieldError, SummaryRow, toAnswerList, toAnswerText } from '../services/answers';
 
