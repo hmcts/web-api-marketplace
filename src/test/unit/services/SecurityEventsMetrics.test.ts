@@ -10,7 +10,7 @@ import {
 import { recordSignInFailure, recordSignInSuccess } from '../../../main/services/SecurityEvents';
 
 // Runs the real OpenTelemetry pipeline, so a renamed metric, meter or tag fails here before it
-// empties a panel on the Grafana dashboard (AMP-1435), which queries these names.
+// empties a panel on the Grafana dashboard, which queries these names.
 class InMemoryReader extends MetricReader {
   protected onForceFlush(): Promise<void> {
     return Promise.resolve();
