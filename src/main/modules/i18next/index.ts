@@ -17,21 +17,18 @@ const resources = requireDir(module, '../../', {
  * to detect: no ?lng= switch and no language cookie.
  */
 export class I18next {
-  constructor() {
-    const options = {
-      lng: 'en',
-      preload: ['en'],
-      resources,
-      fallbackLng: 'en',
-      supportedLngs: ['en'],
-      showSupportNotice: false,
-    };
-
-    // The resources are bundled, so this does not wait on anything, but a failure should still be logged.
-    init(options).catch(error => logger.error(`Could not load the page text: ${(error as Error).message}`));
-  }
+  private readonly options = {
+    lng: 'en',
+    preload: ['en'],
+    resources,
+    fallbackLng: 'en',
+    supportedLngs: ['en'],
+    showSupportNotice: false,
+  };
 
   public enableFor(app: express.Express): void {
+    // The resources are bundled, so this does not wait on anything, but a failure should still be logged.
+    init(this.options).catch(error => logger.error(`Could not load the page text: ${(error as Error).message}`));
     app.use(handle(i18next));
     app.use(((req: AppRequest, res: Response, next: NextFunction) => {
       Object.assign(res.locals, req.i18n?.getDataByLanguage(req.lng)?.template);
