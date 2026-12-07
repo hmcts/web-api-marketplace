@@ -100,9 +100,9 @@ withNightlyPipeline(type, product, component) {
         "-config globalexcludeurl.url_list.url\\(3\\).enabled=true"
     )
 
-    // Fortify on Demand static scan, using the platform's FoD OAuth credential and the release ID in
-    // config/fortify-client.properties. The vault is named because the library's default, amp-aat,
-    // is the name from before the rename
+    // Fortify on Demand static scan. It reads fortify-on-demand-username and fortify-on-demand-password
+    // (our FoD login and PAT) from amp-marketplace-aat, and the release ID from config/fortify-client.properties.
+    // The vault is named because the library's default, amp-aat, is the name from before the rename
     enableFortifyScan('amp-marketplace-aat')
   }
 }
