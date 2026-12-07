@@ -7,7 +7,6 @@ import { mockRequest } from '../mocks/mockRequest';
 export const LOCAL_USER = {
   id: 0,
   userReference: 'user001',
-  local: true,
   oid: '11111111-2222-3333-4444-555555555555',
   email: 'ada@example.com',
   name: 'Ada Lovelace',

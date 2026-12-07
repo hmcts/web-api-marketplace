@@ -282,9 +282,7 @@ are skipped.
 These are deliberate, and each is confined to one service so it can be swapped for a backend
 call without touching the journeys:
 
-- **Users** (`services/Profiles.ts`) — turns what Entra says into the signed-in user. The
-  backend holds users but not yet requests, so every user is still `local`: their production
-  credentials requests go to the data store.
+- **Users** (`services/Profiles.ts`) — turns what Entra says into the signed-in user.
 - **Applications** (`services/Applications.ts`) — registered for real through the backend's
   `/applications` (Entra) and `/apim/subscription-keys` (APIM), sending the user's ID token as a
   bearer token. The secret is shown once, on the page after creating it. The backend does
@@ -292,15 +290,15 @@ call without touching the journeys:
   (`APPLICATIONS_ROLE`, default `app.read`) has been granted, so those are kept here against the
   client ID, and subscription keys are given temporary names under the user's prefix,
   `amp-user001-temp-…`, which the backend requires.
-- **Production credentials requests** (`services/LocalRequests.ts`) — stored here, and
-  listed under My requests, until the backend has somewhere to put them. There is no access
-  request ("subscribe") journey: an API is added to an application instead.
+- **Production credentials requests** (`services/ProductionRequests.ts`) — submitted to and
+  listed from the backend's `/production-requests`, and shown under My requests. There is no
+  access request ("subscribe") journey: an API is added to an application instead.
 - **GOV.UK Notify** (`services/Notify.ts`) — no email is sent. The page that follows shows the
   email, with its link, while `NOTIFY_SHOW_EMAILS_ON_PAGE` is true (the default). Turn it off
   once Notify is wired in.
 
-All of it is held in the data store (`modules/store`): the session Redis when `REDIS_HOST` is
-set, otherwise memory for that one process.
+The application links above are held in the data store (`modules/store`): the session Redis
+when `REDIS_HOST` is set, otherwise memory for that one process.
 
 ## Outstanding
 

@@ -1,5 +1,3 @@
-import crypto from 'crypto';
-
 /** An option offered by a radio, checkbox or select. */
 export interface Choice {
   value: string;
@@ -55,12 +53,4 @@ export function looksLikeAnEmailAddress(value: string): boolean {
   const [local, domain] = parts;
 
   return local.length > 0 && domain.includes('.') && !domain.startsWith('.') && !domain.endsWith('.');
-}
-
-/**
- * Unguessable rather than merely unique: a reference is quoted back to the user and will
- * become the key their request is looked up by, so Math.random() is not good enough.
- */
-export function newReference(): string {
-  return `AMP-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 }

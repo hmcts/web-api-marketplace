@@ -6,14 +6,19 @@ import { Logger } from '../modules/logging';
 import { requireSignIn } from '../modules/session';
 import { ownerOf } from '../services/Applications';
 import { formatDate } from '../services/Dates';
-import { listLocalRequests, statusText } from '../services/LocalRequests';
 import { listProductionRequests } from '../services/ProductionRequests';
-import { RequestSummary, getRequestsFor } from '../services/Requests';
+import { statusText } from '../services/RequestStatus';
 import { SignedInUser } from '../services/SignIn';
 
 const logger = Logger.getLogger('account');
 
-type Row = RequestSummary & { href?: string };
+interface Row {
+  reference: string;
+  type: 'PRODUCTION';
+  submittedAt: string;
+  status: string;
+  href: string;
+}
 
 @route('/account')
 export default class AccountController {
@@ -24,31 +29,21 @@ export default class AccountController {
     }
 
     const user = req.session.user as SignedInUser;
-    const result = user.local ? { ok: true, requests: [] } : await getRequestsFor(req.session.idToken);
     const production = await this.productionRequests(user, req.session.idToken);
-    const local = (await listLocalRequests(user.email)).filter(request => request.type !== 'PRODUCTION');
-    const requests: Row[] = [
-      ...result.requests,
-      ...production.requests.map(request => ({
+    const requests: Row[] = production.requests
+      .map(request => ({
         reference: request.reference,
         type: 'PRODUCTION' as const,
         submittedAt: request.submittedAt,
         status: statusText(request.status),
         href: `/account/production-credentials/${request.reference}`,
-      })),
-      ...local.map(request => ({
-        reference: request.reference,
-        type: request.type,
-        submittedAt: request.submittedAt,
-        status: statusText(request.status),
-        href: undefined,
-      })),
-    ].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+      }))
+      .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
     res.render('account', {
       ...req.i18n?.getDataByLanguage(req.lng)?.account,
       user,
       myRequests: requests.map(request => this.forDisplay(request)),
-      couldNotLoad: !result.ok || !production.ok,
+      couldNotLoad: !production.ok,
     });
   }
 
