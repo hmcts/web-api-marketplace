@@ -345,7 +345,7 @@ export default class AdminController {
         organisation: found.organisation,
         applicationId: found.applicationId ?? undefined,
         applicationName: found.applicationName,
-        apis: found.apis.join(', ') || 'None',
+        apis: found.apis,
       },
       answers: storedAnswerRows({
         goLiveDate: found.goLiveDate,
