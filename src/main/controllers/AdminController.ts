@@ -20,8 +20,8 @@ import { requireMarketplaceAdmin } from '../services/AdminRole';
 import { AdminUser, AdminUserDetail, getAdminUser, listAdminUsers } from '../services/AdminUsers';
 import { BackendError, Owner, ownerOf } from '../services/Applications';
 import { formatDate } from '../services/Dates';
-import { statusText } from '../services/LocalRequests';
 import { ORGANISATION_TYPES, answerLabel, storedAnswerRows } from '../services/ProductionRequestAnswers';
+import { statusText } from '../services/RequestStatus';
 import { SignedInUser } from '../services/SignIn';
 
 const logger = Logger.getLogger('admin');

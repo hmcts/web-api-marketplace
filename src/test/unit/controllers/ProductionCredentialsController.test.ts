@@ -1,7 +1,6 @@
 import ProductionCredentialsController from '../../../main/controllers/ProductionCredentialsController';
 import { MemoryStore, useDataStore } from '../../../main/modules/store';
 import { BackendError } from '../../../main/services/Applications';
-import * as LocalRequests from '../../../main/services/LocalRequests';
 import { LOCAL_USER, anonymous, asUser } from '../helpers/consumer';
 import { mockResponse } from '../mocks/mockResponse';
 
@@ -386,7 +385,6 @@ describe('ProductionCredentialsController', () => {
     expect(res.view).toBe('production-credentials/confirmation');
     expect(res.data?.reference).toBe('AMP-ABCD2345');
     expect(req.session.productionDraft).toBeUndefined();
-    expect(await LocalRequests.listLocalRequests(LOCAL_USER.email)).toHaveLength(0);
   });
 
   test('submitting_should_send_the_answers_the_backend_asks_for', async () => {
