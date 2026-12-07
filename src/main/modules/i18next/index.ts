@@ -4,6 +4,9 @@ import { handle } from 'i18next-http-middleware';
 import requireDir from 'require-directory';
 
 import { AppRequest } from '../../interfaces/AppRequest';
+import { Logger } from '../logging';
+
+const logger = Logger.getLogger('i18next');
 
 const resources = requireDir(module, '../../', {
   include: /locales/,
@@ -24,7 +27,8 @@ export class I18next {
       showSupportNotice: false,
     };
 
-    init(options);
+    // The resources are bundled, so this does not wait on anything, but a failure should still be logged.
+    init(options).catch(error => logger.error(`Could not load the page text: ${(error as Error).message}`));
   }
 
   public enableFor(app: express.Express): void {
