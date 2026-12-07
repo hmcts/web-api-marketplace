@@ -58,5 +58,8 @@
   },
   "applications": {
     "maxPerUser": 5
+  },
+  "features": {
+    "recordDecision": false
   }
 }

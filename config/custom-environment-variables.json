@@ -41,5 +41,11 @@
       "__name": "APPLICATIONS_MAX_PER_USER",
       "__format": "json"
     }
+  },
+  "features": {
+    "recordDecision": {
+      "__name": "FEATURE_RECORD_DECISION",
+      "__format": "json"
+    }
   }
 }
