@@ -729,7 +729,7 @@ describe('AdminController production request page', () => {
       organisation: 'Northshire Police, custody team',
       applicationId: 10,
       applicationName: 'Custody listings feed',
-      apis: 'Court Schedule, Courthouse Reference Data',
+      apis: ['Court Schedule', 'Courthouse Reference Data'],
     });
     expect(data.answers).toEqual([
       { key: 'Go-live date', value: '1 December 2026' },
@@ -745,13 +745,13 @@ describe('AdminController production request page', () => {
     ]);
   });
 
-  test('a_request_whose_application_is_gone_should_say_none_for_apis', async () => {
+  test('a_request_whose_application_is_gone_should_have_no_apis', async () => {
     (getAdminProductionRequest as jest.Mock).mockResolvedValue({ ...REQUEST_DETAIL, applicationId: null, apis: [] });
 
     const { data } = await requestPage('AMP-7K2MHQ4D');
 
     expect((data.request as { applicationId: unknown }).applicationId).toBeUndefined();
-    expect((data.request as { apis: string }).apis).toBe('None');
+    expect((data.request as { apis: string[] }).apis).toEqual([]);
   });
 
   test('an_unknown_request_should_be_handed_on_to_not_found', async () => {

@@ -48,12 +48,22 @@
         {% endif %}
         {% set whoRows = (whoRows.push(
           { key: { text: "Organisation or team name" }, value: { text: request.organisation } },
-          { key: { text: "Application" }, value: { html: applicationHtml } },
-          { key: { text: "APIs" }, value: { text: request.apis } }
+          { key: { text: "Application" }, value: { html: applicationHtml } }
         ), whoRows) %}
 
         <h2 class="govuk-heading-m">Who asked</h2>
         {{ govukSummaryList({ rows: whoRows, attributes: { id: "request-who-asked" } }) }}
+
+        <h2 class="govuk-heading-m">APIs in this request</h2>
+        {% if request.apis.length %}
+          <ul class="govuk-list govuk-list--bullet" id="request-apis">
+            {% for api in request.apis %}
+              <li>{{ api }}</li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="govuk-body" id="request-apis">None</p>
+        {% endif %}
 
         {% set answerRows = [] %}
         {% for row in answers %}
