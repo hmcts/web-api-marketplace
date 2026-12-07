@@ -1,9 +1,5 @@
 import { expect } from 'chai';
 
-jest.mock('../../main/services/Requests', () => ({
-  getRequestsFor: jest.fn().mockResolvedValue({ ok: true, requests: [] }),
-}));
-
 import { newAgent, signedInConsumer } from './helpers/consumer';
 
 describe('CSRF protection', () => {
