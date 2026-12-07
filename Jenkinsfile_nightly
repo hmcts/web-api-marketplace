@@ -99,5 +99,7 @@ withNightlyPipeline(type, product, component) {
         "-config globalexcludeurl.url_list.url\\(3\\).regex='^https?:\\/\\/.*\\/assets\\/rebrand\\/.*\$' " +
         "-config globalexcludeurl.url_list.url\\(3\\).enabled=true"
     )
+
+    enableFortifyScan('amp-marketplace-aat')
   }
 }
