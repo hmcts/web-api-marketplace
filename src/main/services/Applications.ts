@@ -5,6 +5,7 @@ import { Logger } from '../modules/logging';
 import { dataStore } from '../modules/store';
 
 import { CatalogueApi } from './ApiCatalogue';
+import { authHeaders } from './BackendAuth';
 import { SignedInUser } from './SignIn';
 import { FieldError } from './answers';
 
@@ -12,14 +13,13 @@ import { FieldError } from './answers';
 
 const logger = Logger.getLogger('applications');
 
-const SHORT_CODES: Record<string, string> = config.get('applications.shortCodes');
 export const ACCESS_ATTEMPTS = 8;
 export const ACCESS_RETRY_SECONDS = 15;
 
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 ]{6,48}[A-Za-z0-9]$/;
 
 export interface ApiSubscription {
-  apiName: string;
+  shortCode: string;
   apiTitle: string;
   publisherId: string;
   subscriptionName: string;
@@ -47,11 +47,17 @@ export interface ApplicationDraft {
 export interface Owner {
   oid: string;
   userReference: string;
+  /** The ID token this session signed in with, for the API to verify the caller itself. */
+  token?: string;
 }
 
 /** Sessions started before the backend returned userReference carry only the id it is formatted from. */
-export function ownerOf(user: SignedInUser): Owner {
-  return { oid: user.oid ?? '', userReference: user.userReference ?? `user${String(user.id).padStart(3, '0')}` };
+export function ownerOf(user: SignedInUser, token?: string): Owner {
+  return {
+    oid: user.oid ?? '',
+    userReference: user.userReference ?? `user${String(user.id).padStart(3, '0')}`,
+    token,
+  };
 }
 
 export class BackendError extends Error {
@@ -90,11 +96,6 @@ interface Links {
 }
 
 const linksKey = (clientId: string) => `application:${clientId}`;
-
-/** The short code the marketplace knows an API by. Undefined for an API it holds no row for. */
-export function shortCodeFor(apiName: string): string | undefined {
-  return SHORT_CODES[apiName];
-}
 
 export function maskSecret(hint: string): string {
   return `${hint}****`;
@@ -150,14 +151,14 @@ export function validateName(name: string | undefined): FieldError[] {
 }
 
 export function validateApis(selected: string[], catalogue: CatalogueApi[]): FieldError[] {
-  if (!selected.length || !selected.every(name => catalogue.some(api => api.name === name))) {
+  if (!selected.length || !selected.every(code => catalogue.some(api => api.shortCode === code))) {
     return [{ name: 'apis', text: 'Select at least one API' }];
   }
   return [];
 }
 
 export interface IssuedKey {
-  apiName: string;
+  shortCode: string;
   apiTitle: string;
   publisherId: string;
   subscriptionKey: string;
@@ -184,19 +185,19 @@ export async function createApplication(
   const keys: IssuedKey[] = [];
   const failedApis: string[] = [];
   const apis: ApiSubscription[] = [];
-  for (const apiName of draft.apis) {
+  for (const shortCode of draft.apis) {
     try {
-      const { subscription, key } = await subscribe(owner, created.clientId, apiName, catalogue);
+      const { subscription, key } = await subscribe(owner, created.clientId, shortCode, catalogue);
       apis.push(subscription);
       keys.push({
-        apiName,
+        shortCode,
         apiTitle: subscription.apiTitle,
         publisherId: subscription.publisherId,
         subscriptionKey: key,
       });
     } catch (error) {
-      logger.error(`Could not subscribe ${created.clientId} to ${apiName}: ${(error as Error).message}`);
-      failedApis.push(titleOf(apiName, catalogue));
+      logger.error(`Could not subscribe ${created.clientId} to ${shortCode}: ${(error as Error).message}`);
+      failedApis.push(titleOf(shortCode, catalogue));
     }
   }
 
@@ -223,12 +224,8 @@ export async function grantAccess(owner: Owner, application: Application): Promi
     return { state: 'granted' };
   }
   try {
-    for (const shortCode of application.apis.map(api => shortCodeFor(api.apiName)).filter(Boolean)) {
-      await callBackend(owner, {
-        method: 'POST',
-        url: `/applications/${encodeURIComponent(application.clientId)}/roles`,
-        data: { shortCode },
-      });
+    for (const { shortCode } of application.apis) {
+      await grantRole(owner, application.clientId, shortCode);
     }
   } catch (error) {
     if (error instanceof BackendError && RETRYABLE.includes(error.status as number) && !error.signInAgain) {
@@ -255,27 +252,34 @@ export async function setApis(
   selected: string[],
   catalogue: CatalogueApi[]
 ): Promise<ApiChanges> {
-  const current = application.apis.map(api => api.apiName);
+  const current = application.apis.map(api => api.shortCode);
   const changes: ApiChanges = { added: [], removed: [], failed: [] };
   let apis = [...application.apis];
 
-  for (const subscription of application.apis.filter(api => !selected.includes(api.apiName))) {
+  for (const subscription of application.apis.filter(api => !selected.includes(api.shortCode))) {
     try {
       await revoke(owner, subscription.subscriptionName);
+      if (application.accessGranted) {
+        await revokeRole(owner, application.clientId, subscription.shortCode); // NOSONAR given the replication pains with Entra, leave this sequential
+      }
       apis = apis.filter(api => api !== subscription);
-      changes.removed.push(subscription.apiName);
+      changes.removed.push(subscription.shortCode);
     } catch (error) {
-      logger.error(`Could not revoke ${subscription.subscriptionName}: ${(error as Error).message}`);
+      logger.error(`Could not remove ${subscription.shortCode}: ${(error as Error).message}`);
       changes.failed.push(subscription.apiTitle);
     }
   }
-  for (const apiName of selected.filter(name => !current.includes(name))) {
+  for (const shortCode of selected.filter(code => !current.includes(code))) {
     try {
-      apis.push((await subscribe(owner, application.clientId, apiName, catalogue)).subscription);
-      changes.added.push(apiName);
+      apis.push((await subscribe(owner, application.clientId, shortCode, catalogue)).subscription);
+      // An application still waiting on Set up gets every role at once when it is pressed.
+      if (application.accessGranted) {
+        await grantRole(owner, application.clientId, shortCode); // NOSONAR given the replication pains with Entra, leave this sequential
+      }
+      changes.added.push(shortCode);
     } catch (error) {
-      logger.error(`Could not subscribe ${application.clientId} to ${apiName}: ${(error as Error).message}`);
-      changes.failed.push(titleOf(apiName, catalogue));
+      logger.error(`Could not add ${shortCode} to ${application.clientId}: ${(error as Error).message}`);
+      changes.failed.push(titleOf(shortCode, catalogue));
     }
   }
 
@@ -291,26 +295,47 @@ export async function subscriptionKey(owner: Owner, subscription: ApiSubscriptio
   return values.primaryKey ?? '';
 }
 
-/** Its subscriptions first: once the registration has gone nothing would lead back to them. */
+export interface RegeneratedSecret {
+  clientSecret: string;
+  secretExpiresAt: string;
+}
+
+export async function regenerateSecret(owner: Owner, application: Application): Promise<RegeneratedSecret> {
+  const regenerated = await callBackend<Partial<RegeneratedSecret>>(
+    owner,
+    { method: 'POST', url: `/applications/${encodeURIComponent(application.clientId)}/secret` },
+    30000
+  );
+  return { clientSecret: regenerated.clientSecret ?? '', secretExpiresAt: regenerated.secretExpiresAt ?? '' };
+}
+
+/** Removing the keys and the Entra registration can take longer than other calls. */
+const DELETE_TIMEOUT_MS = 30000;
+
+/**
+ * Its subscriptions first: once the registration has gone nothing would lead back to them.
+ * An application that is already gone counts as deleted, so a repeated request ends the same way.
+ */
 export async function deleteApplication(owner: Owner, application: Application): Promise<void> {
   for (const subscription of application.apis) {
     await revoke(owner, subscription.subscriptionName);
   }
-  await callBackend(owner, { method: 'DELETE', url: `/applications/${encodeURIComponent(application.clientId)}` });
+  await ignoringNotFound(() =>
+    callBackend(
+      owner,
+      { method: 'DELETE', url: `/applications/${encodeURIComponent(application.clientId)}` },
+      DELETE_TIMEOUT_MS
+    )
+  );
   await dataStore().delete(linksKey(application.clientId));
 }
 
 async function subscribe(
   owner: Owner,
   clientId: string,
-  apiName: string,
+  shortCode: string,
   catalogue: CatalogueApi[]
 ): Promise<{ subscription: ApiSubscription; key: string }> {
-  const shortCode = shortCodeFor(apiName);
-  if (!shortCode) {
-    throw new BackendError(`The marketplace does not offer ${titleOf(apiName, catalogue)}.`);
-  }
-
   const created = await callBackend<BackendSubscription>(owner, {
     method: 'POST',
     url: '/apim/subscription-keys',
@@ -318,8 +343,8 @@ async function subscribe(
   });
   return {
     subscription: {
-      apiName,
-      apiTitle: created.title || titleOf(apiName, catalogue),
+      shortCode,
+      apiTitle: created.title || titleOf(shortCode, catalogue),
       publisherId: created.productId,
       subscriptionName: created.subscriptionName,
       subscribedAt: new Date().toISOString(),
@@ -328,12 +353,33 @@ async function subscribe(
   };
 }
 
+async function grantRole(owner: Owner, clientId: string, shortCode: string): Promise<void> {
+  await callBackend(owner, {
+    method: 'POST',
+    url: `/applications/${encodeURIComponent(clientId)}/roles`,
+    data: { shortCode },
+  });
+}
+
+async function revokeRole(owner: Owner, clientId: string, shortCode: string): Promise<void> {
+  await callBackend(owner, {
+    method: 'DELETE',
+    url: `/applications/${encodeURIComponent(clientId)}/roles/${encodeURIComponent(shortCode)}`,
+  });
+}
+
 async function revoke(owner: Owner, subscriptionName: string): Promise<void> {
-  try {
-    await callBackend(owner, {
+  await ignoringNotFound(() =>
+    callBackend(owner, {
       method: 'DELETE',
       url: `/apim/subscription-keys/${encodeURIComponent(subscriptionName)}`,
-    });
+    })
+  );
+}
+
+async function ignoringNotFound(call: () => Promise<unknown>): Promise<void> {
+  try {
+    await call();
   } catch (error) {
     if (!(error instanceof BackendError && error.status === 404)) {
       throw error;
@@ -348,7 +394,7 @@ export async function callBackend<T = unknown>(owner: Owner, request: AxiosReque
       ...request,
       baseURL,
       timeout,
-      headers: { requestingUserId: owner.oid },
+      headers: authHeaders(owner.token),
     });
     return response.data;
   } catch (error) {
@@ -383,6 +429,6 @@ async function saveLinks(clientId: string, links: Links): Promise<void> {
   await dataStore().set(linksKey(clientId), links);
 }
 
-function titleOf(apiName: string, catalogue: CatalogueApi[]): string {
-  return catalogue.find(api => api.name === apiName)?.title ?? apiName;
+function titleOf(shortCode: string, catalogue: CatalogueApi[]): string {
+  return catalogue.find(api => api.shortCode === shortCode)?.title ?? shortCode;
 }

@@ -12,6 +12,8 @@ import { setupDev } from './development';
 import { AppRequest } from './interfaces/AppRequest';
 import { AppInsights } from './modules/appinsights';
 import { Container } from './modules/awilix';
+import { Correlation } from './modules/correlation';
+import { Csrf } from './modules/csrf';
 import { Helmet } from './modules/helmet';
 import { I18next } from './modules/i18next';
 import { Logger } from './modules/logging';
@@ -19,6 +21,9 @@ import { Nunjucks } from './modules/nunjucks';
 import { PropertiesVolume } from './modules/properties-volume';
 import { Session } from './modules/session';
 import { configureDataStore } from './modules/store';
+import { isMarketplaceAdmin } from './services/AdminRole';
+import { builds } from './services/BuildInfo';
+import { refreshExpiringToken } from './services/TokenRefresh';
 
 const env = process.env.NODE_ENV || 'development';
 const developmentMode = env === 'development';
@@ -54,6 +59,10 @@ app.get('/favicon.ico', limiter, (req, res) => {
   res.sendFile(path.join(__dirname, '/public/assets/rebrand/images/favicon.ico'));
 });
 
+// Ahead of the session, so a page's css, scripts and images are not each parsed for a body,
+// handed a session and checked for an expiring token. A file on disk needs none of it.
+app.use(express.static(path.join(__dirname, 'public')));
+
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: false }));
 
@@ -63,12 +72,33 @@ app.use(cookieParser());
 new Session(config.get('session')).enableFor(app);
 configureDataStore(config.get('session.redis'));
 
+// Before anything reads the session: a token close to expiring is renewed here, so a page and
+// the API calls it makes are working from one that will still be good when they land.
+app.use(((req: AppRequest, _res: express.Response, next: express.NextFunction) => {
+  refreshExpiringToken(req).then(() => next(), next);
+}) as express.RequestHandler);
+
 // Every page's navigation needs to know whether anyone is signed in, so the user goes on
 // res.locals rather than being passed by each controller that happens to render.
 app.use(((req: AppRequest, res: express.Response, next: express.NextFunction) => {
   res.locals.user = req.session?.user;
   next();
 }) as express.RequestHandler);
+
+// Only an admin is given the builds, so the layout can render them on the strength of having
+// them rather than repeating the role check in a template.
+app.use('/admin', ((req: AppRequest, res: express.Response, next: express.NextFunction) => {
+  if (!isMarketplaceAdmin(req.session?.user)) {
+    next();
+    return;
+  }
+  builds().then(found => {
+    res.locals.build = found;
+    next();
+  }, next);
+}) as express.RequestHandler);
+
+new Csrf(config.get<boolean>('useCSRFProtection')).enableFor(app);
 
 new I18next().enableFor(app);
 
@@ -79,10 +109,18 @@ app.use((req, res, next) => {
   next();
 });
 
+new Correlation().enableFor(app);
+
+app.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const startedAt = Date.now();
+  res.on('finish', () => {
+    logger.info(`${req.method} ${req.path} ${res.statusCode} in ${Date.now() - startedAt}ms`);
+  });
+  next();
+});
+
 app.use(scopePerRequest(app.locals.container));
 app.use(loadControllers('controllers/**/*.+(ts|js)', { cwd: __dirname }));
-
-app.use(express.static(path.join(__dirname, 'public')));
 
 setupDev(app, developmentMode);
 // returning "not found" for requests with paths not resolved by the router

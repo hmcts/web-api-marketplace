@@ -7,15 +7,14 @@ import { mockRequest } from '../mocks/mockRequest';
 export const LOCAL_USER = {
   id: 0,
   userReference: 'user001',
-  local: true,
   oid: '11111111-2222-3333-4444-555555555555',
   email: 'ada@example.com',
   name: 'Ada Lovelace',
 };
 
 export const CATALOGUE = [
-  { name: 'api-one', title: 'API one', description: 'The first API.', team: 'team-one' },
-  { name: 'api-two', title: 'API two' },
+  { shortCode: 'one', title: 'API one', summary: 'The first API.', team: 'team-one', domain: 'Reference data' },
+  { shortCode: 'two', title: 'API two' },
 ];
 
 interface RequestParts {

@@ -1,4 +1,10 @@
-import { MemoryStore, RedisStore } from '../../../main/modules/store';
+import { createClient } from 'redis';
+
+import { MemoryStore, RedisStore, configureDataStore, redisReady, trackRedisClient } from '../../../main/modules/store';
+
+jest.mock('redis', () => ({
+  createClient: jest.fn(() => ({ on: jest.fn(), connect: jest.fn().mockResolvedValue(undefined) })),
+}));
 
 describe('MemoryStore', () => {
   test('a_document_should_come_back_as_it_was_stored', async () => {
@@ -56,5 +62,50 @@ describe('RedisStore', () => {
     const store = new RedisStore({ get: jest.fn().mockResolvedValue(null), set: jest.fn(), del: jest.fn() });
 
     expect(await store.get('missing')).toBeUndefined();
+  });
+});
+
+describe('configureDataStore', () => {
+  test('the_connection_should_be_pinged_every_five_minutes_so_azure_does_not_drop_it_when_idle', () => {
+    configureDataStore({ host: 'apim.redis.cache.windows.net', port: '6380', key: 'a-key', tls: true });
+
+    expect(jest.mocked(createClient).mock.calls[0][0]).toMatchObject({ pingInterval: 300_000 });
+  });
+
+  test('a_redis_that_is_down_should_fail_commands_quickly_rather_than_queue_them', () => {
+    configureDataStore({ host: 'apim.redis.cache.windows.net', port: '6380', key: 'a-key', tls: true });
+
+    expect(jest.mocked(createClient).mock.calls[0][0]).toMatchObject({
+      disableOfflineQueue: true,
+      socket: { connectTimeout: 5_000 },
+    });
+  });
+});
+
+describe('redisReady', () => {
+  test('without_redis_the_web_runs_on_memory_so_it_should_count_as_ready', () => {
+    configureDataStore({ host: '', port: '', key: '', tls: false });
+    trackRedisClient('sessions', { isReady: true });
+
+    expect(redisReady()).toBe(true);
+  });
+
+  test('it_should_follow_whether_the_records_client_is_connected', () => {
+    const client = { on: jest.fn(), connect: jest.fn().mockResolvedValue(undefined), isReady: false };
+    jest.mocked(createClient).mockReturnValueOnce(client as never);
+    trackRedisClient('sessions', { isReady: true });
+
+    configureDataStore({ host: 'redis', port: '6379', key: '', tls: false });
+    expect(redisReady()).toBe(false);
+
+    client.isReady = true;
+    expect(redisReady()).toBe(true);
+  });
+
+  test('a_disconnected_session_client_should_make_it_not_ready', () => {
+    configureDataStore({ host: '', port: '', key: '', tls: false });
+    trackRedisClient('sessions', { isReady: false });
+
+    expect(redisReady()).toBe(false);
   });
 });

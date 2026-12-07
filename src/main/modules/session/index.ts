@@ -7,6 +7,7 @@ import { createClient } from 'redis';
 
 import { AppRequest } from '../../interfaces/AppRequest';
 import { Logger } from '../logging';
+import { REDIS_CONNECT_TIMEOUT_MS, REDIS_PING_INTERVAL_MS, trackRedisClient } from '../store';
 
 const logger = Logger.getLogger('session');
 
@@ -56,13 +57,19 @@ export class Session {
     const client = createClient({
       url: `${tls ? 'rediss' : 'redis'}://${host}:${port}`,
       password: key || undefined,
-      socket: tls ? { tls: true, servername: host } : {},
+      socket: tls
+        ? { tls: true, servername: host, connectTimeout: REDIS_CONNECT_TIMEOUT_MS }
+        : { connectTimeout: REDIS_CONNECT_TIMEOUT_MS },
+      pingInterval: REDIS_PING_INTERVAL_MS,
+      // Fail while disconnected, so a page shows an error rather than waiting for Redis to come back.
+      disableOfflineQueue: true,
     });
 
     client.on('error', error => logger.error(`Redis connection error: ${error.message}`));
     client.on('ready', () => logger.info(`Sessions held in Redis at ${host}:${port}`));
 
     client.connect().catch(error => logger.error(`Could not connect to Redis at ${host}: ${error.message}`));
+    trackRedisClient('sessions', client);
 
     return new RedisStore({ client, prefix: 'apim-marketplace-web:' });
   }
@@ -78,8 +85,12 @@ export class Session {
 }
 
 export function requireSignIn(req: AppRequest, res: Response): boolean {
-  if (req.session?.user) {
+  if (req.session?.user && req.session.idToken) {
     return true;
+  }
+  if (req.session?.user) {
+    logger.info(`Session for ${req.session.user.oid} holds no ID token; signing in again`);
+    delete req.session.user;
   }
 
   // Only a page can be returned to. A POST's body is lost on the way through sign in, so

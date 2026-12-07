@@ -3,16 +3,15 @@ import { Application, BackendError } from '../../../main/services/Applications';
 import { CATALOGUE, LOCAL_USER, anonymous, asUser } from '../helpers/consumer';
 import { mockResponse } from '../mocks/mockResponse';
 
-/** SLC's own Entra resource application, which the instructions are scoped to. */
-const SLC_RESOURCE_APP_ID = 'c4c8974c-2800-4fe6-964f-dcd4c0820507';
-
 jest.mock('../../../main/services/ApiCatalogue', () => ({
   ...jest.requireActual('../../../main/services/ApiCatalogue'),
   getCatalogueApis: jest.fn(),
-  listedApiNames: jest.fn(),
-  tokenScopes: jest.fn().mockResolvedValue({
-    'api-cp-crime-schedulingandlisting-courtschedule': 'c4c8974c-2800-4fe6-964f-dcd4c0820507/.default',
-  }),
+  getCatalogueApi: jest.fn().mockImplementation(async (shortCode: string) => ({
+    shortCode,
+    title: 'API one',
+    portalUrl: 'https://amp-portal.sandbox.api.hmcts.net/api-details#api=api-one',
+    resourceAppId: '11111111-1111-1111-1111-111111111111',
+  })),
 }));
 
 jest.mock('../../../main/services/ProductionRequests', () => ({
@@ -27,15 +26,16 @@ jest.mock('../../../main/services/Applications', () => ({
   grantAccess: jest.fn(),
   setApis: jest.fn(),
   subscriptionKey: jest.fn(),
+  regenerateSecret: jest.fn(),
   deleteApplication: jest.fn(),
 }));
 
-const { listedApiNames, getCatalogueApis } = require('../../../main/services/ApiCatalogue');
+const { getCatalogueApis } = require('../../../main/services/ApiCatalogue');
 const Applications = require('../../../main/services/Applications');
 const { listProductionRequests } = require('../../../main/services/ProductionRequests');
 
-const OWNER = { oid: LOCAL_USER.oid, userReference: 'user001' };
-const DRAFT = { name: 'Case Viewer', apis: ['api-one'] };
+const OWNER = { oid: LOCAL_USER.oid, userReference: 'user001', token: 'the-id-token' };
+const DRAFT = { name: 'Case Viewer', apis: ['one'] };
 const APPLICATION: Application = {
   id: 'client-1',
   clientId: 'client-1',
@@ -46,7 +46,7 @@ const APPLICATION: Application = {
   createdAt: '2026-10-15T12:00:00',
   apis: [
     {
-      apiName: 'api-one',
+      shortCode: 'one',
       apiTitle: 'API one',
       publisherId: 'one',
       subscriptionName: 'amp-temp-1',
@@ -68,7 +68,6 @@ describe('ApplicationsController', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (getCatalogueApis as jest.Mock).mockResolvedValue(CATALOGUE);
-    (listedApiNames as jest.Mock).mockReturnValue([]);
     Applications.getApplication.mockResolvedValue(APPLICATION);
     Applications.listApplications.mockResolvedValue([]);
   });
@@ -229,8 +228,8 @@ describe('ApplicationsController', () => {
       await controller().chooseApis(asUser({ session: { applicationDraft: DRAFT } }), res);
 
       expect(res.data?.apiItems).toEqual([
-        { value: 'api-one', text: 'API one', hint: { text: 'The first API.' }, checked: true },
-        { value: 'api-two', text: 'API two', hint: undefined, checked: false },
+        { value: 'one', text: 'API one', hint: { text: 'The first API.' }, checked: true },
+        { value: 'two', text: 'API two', hint: undefined, checked: false },
       ]);
     });
 
@@ -240,26 +239,26 @@ describe('ApplicationsController', () => {
       expect(refused.statusCode).toBe(400);
 
       const res = mockResponse();
-      const req = asUser({ body: { apis: ['api-two'] }, session: { applicationDraft: { name: 'Case Viewer' } } });
+      const req = asUser({ body: { apis: ['two'] }, session: { applicationDraft: { name: 'Case Viewer' } } });
       await controller().saveApis(req, res);
-      expect(req.session.applicationDraft?.apis).toEqual(['api-two']);
+      expect(req.session.applicationDraft?.apis).toEqual(['two']);
       expect(res.redirected).toBe('/account/applications/new/check-answers');
     });
 
-    test('only_the_allowed_apis_should_be_offered', async () => {
-      (listedApiNames as jest.Mock).mockReturnValue(['api-two']);
+    test('only_the_apis_the_catalogue_lists_should_be_offered', async () => {
+      (getCatalogueApis as jest.Mock).mockResolvedValue([CATALOGUE[1]]);
       const res = mockResponse();
 
       await controller().chooseApis(asUser({ session: { applicationDraft: { name: 'Case Viewer' } } }), res);
 
-      expect((res.data?.apiItems as { value: string }[]).map(item => item.value)).toEqual(['api-two']);
+      expect((res.data?.apiItems as { value: string }[]).map(item => item.value)).toEqual(['two']);
     });
 
-    test('an_api_that_is_not_offered_should_be_refused_when_chosen_and_when_created', async () => {
-      (listedApiNames as jest.Mock).mockReturnValue(['api-two']);
+    test('an_api_the_catalogue_does_not_list_should_be_refused_when_chosen_and_when_created', async () => {
+      (getCatalogueApis as jest.Mock).mockResolvedValue([CATALOGUE[1]]);
 
       const refused = mockResponse();
-      const req = asUser({ body: { apis: ['api-one'] }, session: { applicationDraft: { name: 'Case Viewer' } } });
+      const req = asUser({ body: { apis: ['one'] }, session: { applicationDraft: { name: 'Case Viewer' } } });
       await controller().saveApis(req, refused);
       expect(refused.statusCode).toBe(400);
 
@@ -287,7 +286,7 @@ describe('ApplicationsController', () => {
       expect(res.redirected).toBe('/account/applications/new/apis');
     });
 
-    test('creating_should_show_the_secret_and_keys_once_with_access_still_to_set_up', async () => {
+    test('creating_should_show_the_secret_once_with_access_still_to_set_up', async () => {
       const created = { application: APPLICATION, clientSecret: 'Uc6Q~secret', keys: [], failedApis: [] };
       Applications.createApplication.mockResolvedValue(created);
       const res = mockResponse();
@@ -301,7 +300,6 @@ describe('ApplicationsController', () => {
         ...created,
         accessAttempts: 8,
         accessRetrySeconds: 15,
-        publisherId: SLC_RESOURCE_APP_ID,
       });
       expect(req.session.applicationDraft).toBeUndefined();
     });
@@ -395,18 +393,18 @@ describe('ApplicationsController', () => {
 
     test('an_application_that_already_has_a_production_request_should_offer_to_show_it', async () => {
       (listProductionRequests as jest.Mock).mockResolvedValueOnce([
-        { reference: 'PCR-ABCD2345', status: 'SUBMITTED', submittedAt: '', clientId: 'client-1' },
+        { reference: 'AMP-ABCD2345', status: 'SUBMITTED', submittedAt: '', clientId: 'client-1' },
       ]);
       const res = mockResponse();
 
       await controller().detail(forId(), res, jest.fn());
 
-      expect(res.data?.productionRequest).toMatchObject({ reference: 'PCR-ABCD2345' });
+      expect(res.data?.productionRequest).toMatchObject({ reference: 'AMP-ABCD2345' });
     });
 
     test('a_request_for_another_application_should_leave_this_one_asking', async () => {
       (listProductionRequests as jest.Mock).mockResolvedValueOnce([
-        { reference: 'PCR-OTHER123', status: 'SUBMITTED', submittedAt: '', clientId: 'someone-elses' },
+        { reference: 'AMP-OTHER123', status: 'SUBMITTED', submittedAt: '', clientId: 'someone-elses' },
       ]);
       const res = mockResponse();
 
@@ -415,18 +413,25 @@ describe('ApplicationsController', () => {
       expect(res.data?.productionRequest).toBeUndefined();
     });
 
-    test('the_detail_page_should_carry_the_token_instructions_for_the_application', async () => {
+    test('the_detail_page_should_carry_instructions_for_each_api_with_its_own_scope', async () => {
       const res = mockResponse();
 
       await controller().detail(forId(), res, jest.fn());
 
-      expect(res.data?.token).toMatchObject({
+      const instructions = res.data?.instructions as Record<
+        string,
+        { apiTitle: string; token: object; portalUrl: string }
+      >;
+      expect(Object.keys(instructions)).toEqual(['one']);
+      expect(instructions['one'].apiTitle).toBe('API one');
+      expect(instructions['one'].portalUrl).toBe('https://amp-portal.sandbox.api.hmcts.net/api-details#api=api-one');
+      expect(instructions['one'].token).toEqual({
         url: 'https://login.microsoftonline.com/tenant-1/oauth2/v2.0/token',
         clientId: 'client-1',
         clientSecret: '<client_secret>',
-        scope: `${SLC_RESOURCE_APP_ID}/.default`,
+        publisherId: '11111111-1111-1111-1111-111111111111',
+        scope: '11111111-1111-1111-1111-111111111111/.default',
       });
-      expect(res.data?.slc).toBeUndefined();
     });
 
     test.each([[{ state: 'granted' }], [{ state: 'pending' }], [{ state: 'failed', message: 'Graph refused.' }]])(
@@ -475,8 +480,8 @@ describe('ApplicationsController', () => {
       expect((res.data?.apiItems as { checked: boolean }[]).map(item => item.checked)).toEqual([true, false]);
     });
 
-    test('an_api_no_longer_offered_should_still_show_while_the_application_has_it', async () => {
-      (listedApiNames as jest.Mock).mockReturnValue(['api-two']);
+    test('an_api_the_catalogue_no_longer_lists_should_still_show_while_the_application_has_it', async () => {
+      (getCatalogueApis as jest.Mock).mockResolvedValue([CATALOGUE[1]]);
       const res = mockResponse();
 
       await controller().editApis(forId(), res, jest.fn());
@@ -484,22 +489,27 @@ describe('ApplicationsController', () => {
       expect(
         (res.data?.apiItems as { value: string; checked: boolean }[]).map(item => [item.value, item.checked])
       ).toEqual([
-        ['api-one', true],
-        ['api-two', false],
+        ['one', true],
+        ['two', false],
       ]);
     });
 
-    test('keeping_an_api_no_longer_offered_should_be_allowed_but_adding_one_should_not', async () => {
-      (listedApiNames as jest.Mock).mockReturnValue(['api-two']);
+    test('keeping_an_api_the_catalogue_no_longer_lists_should_be_allowed_but_adding_one_should_not', async () => {
+      (getCatalogueApis as jest.Mock).mockResolvedValue([CATALOGUE[1]]);
       Applications.setApis.mockResolvedValue({ added: [], removed: [], failed: [] });
 
-      await controller().saveEditedApis(forId({ body: { apis: ['api-one'] } }), mockResponse(), jest.fn());
-      expect(Applications.setApis).toHaveBeenCalledWith(OWNER, APPLICATION, ['api-one'], CATALOGUE);
+      await controller().saveEditedApis(forId({ body: { apis: ['one'] } }), mockResponse(), jest.fn());
+      expect(Applications.setApis).toHaveBeenCalledWith(
+        OWNER,
+        APPLICATION,
+        ['one'],
+        [{ shortCode: 'one', title: 'API one' }, CATALOGUE[1]]
+      );
 
       Applications.getApplication.mockResolvedValue({ ...APPLICATION, apis: [] });
       Applications.setApis.mockClear();
       const refused = mockResponse();
-      await controller().saveEditedApis(forId({ body: { apis: ['api-one'] } }), refused, jest.fn());
+      await controller().saveEditedApis(forId({ body: { apis: ['one'] } }), refused, jest.fn());
       expect(refused.statusCode).toBe(400);
       expect(Applications.setApis).not.toHaveBeenCalled();
     });
@@ -514,17 +524,17 @@ describe('ApplicationsController', () => {
     });
 
     test.each([
-      [{ added: ['api-two'], removed: ['api-one'], failed: [] }, true, 'APIs updated: 1 added, 1 removed.'],
+      [{ added: ['two'], removed: ['one'], failed: [] }, true, 'APIs updated: 1 added, 1 removed.'],
       [{ added: [], removed: [], failed: [] }, true, 'No changes were made to the APIs.'],
       [{ added: [], removed: [], failed: ['API two'] }, false, 'Some APIs could not be changed: API two.'],
     ])('saving_apis_should_say_what_happened_%#', async (changes, success, text) => {
       Applications.setApis.mockResolvedValue(changes);
       const res = mockResponse();
-      const req = forId({ body: { apis: ['api-two'] } });
+      const req = forId({ body: { apis: ['two'] } });
 
       await controller().saveEditedApis(req, res, jest.fn());
 
-      expect(Applications.setApis).toHaveBeenCalledWith(OWNER, APPLICATION, ['api-two'], CATALOGUE);
+      expect(Applications.setApis).toHaveBeenCalledWith(OWNER, APPLICATION, ['two'], CATALOGUE);
       expect(req.session.notice?.success).toBe(success);
       expect(req.session.notice?.text).toContain(text);
       expect(res.redirected).toBe('/account/applications/client-1');
@@ -534,7 +544,7 @@ describe('ApplicationsController', () => {
       Applications.subscriptionKey.mockResolvedValue('c5212ea6');
       const res = mockResponse();
 
-      await controller().api(forId({ params: { id: 'client-1', api: 'api-one' } }), res, jest.fn());
+      await controller().api(forId({ params: { id: 'client-1', api: 'one' } }), res, jest.fn());
 
       expect(res.view).toBe('applications/api');
       expect(res.data).toMatchObject({ subscriptionKey: 'c5212ea6', subscription: APPLICATION.apis[0] });
@@ -544,7 +554,7 @@ describe('ApplicationsController', () => {
       Applications.subscriptionKey.mockRejectedValue(new BackendError('down'));
       const res = mockResponse();
 
-      await controller().api(forId({ params: { id: 'client-1', api: 'api-one' } }), res, jest.fn());
+      await controller().api(forId({ params: { id: 'client-1', api: 'one' } }), res, jest.fn());
 
       expect(res.view).toBe('applications/api');
       expect(res.data?.subscriptionKey).toBeUndefined();
@@ -553,9 +563,75 @@ describe('ApplicationsController', () => {
     test('an_api_the_application_is_not_subscribed_to_should_be_not_found', async () => {
       const next = jest.fn();
 
-      await controller().api(forId({ params: { id: 'client-1', api: 'api-two' } }), mockResponse(), next);
+      await controller().api(forId({ params: { id: 'client-1', api: 'two' } }), mockResponse(), next);
 
       expect(next).toHaveBeenCalled();
+    });
+
+    test('the_warning_page_should_show_the_secret_it_is_about_to_replace', async () => {
+      const res = mockResponse();
+
+      await controller().confirmRegenerate(forId(), res, jest.fn());
+
+      expect(res.view).toBe('applications/secret');
+      expect(res.data).toMatchObject({ maskedSecret: 'Uc6****' });
+      expect(Applications.regenerateSecret).not.toHaveBeenCalled();
+    });
+
+    test('regenerating_should_hold_the_new_secret_for_the_page_that_shows_it', async () => {
+      Applications.regenerateSecret.mockResolvedValue({
+        clientSecret: 'Uc6Q~brand-new',
+        secretExpiresAt: '2028-11-26T10:15:30',
+      });
+      const req = forId();
+      const res = mockResponse();
+
+      await controller().regenerate(req, res, jest.fn());
+
+      expect(Applications.regenerateSecret).toHaveBeenCalledWith(OWNER, APPLICATION);
+      expect(req.session.regeneratedSecret).toEqual({
+        clientId: 'client-1',
+        clientSecret: 'Uc6Q~brand-new',
+        secretExpiresAt: '2028-11-26T10:15:30',
+      });
+      expect(res.redirected).toBe('/account/applications/client-1/secret/new');
+    });
+
+    test('a_secret_the_backend_cannot_replace_should_say_so_and_hold_nothing', async () => {
+      Applications.regenerateSecret.mockRejectedValue(new BackendError('down', 502));
+      const req = forId();
+      const res = mockResponse();
+
+      await controller().regenerate(req, res, jest.fn());
+
+      expect(res.statusCode).toBe(503);
+      expect(req.session.regeneratedSecret).toBeUndefined();
+    });
+
+    test('the_new_secret_should_be_shown_once_and_then_be_gone', async () => {
+      const held = { clientId: 'client-1', clientSecret: 'Uc6Q~brand-new', secretExpiresAt: '2028-11-26T10:15:30' };
+      const req = forId({ session: { regeneratedSecret: held } });
+
+      const first = mockResponse();
+      await controller().newSecret(req, first, jest.fn());
+      const second = mockResponse();
+      await controller().newSecret(req, second, jest.fn());
+
+      expect(first.data?.regenerated).toEqual(held);
+      expect(second.view).toBe('applications/secret-regenerated');
+      expect(second.data?.regenerated).toBeUndefined();
+    });
+
+    test('a_secret_regenerated_for_another_application_should_not_be_shown_on_this_one', async () => {
+      const req = forId({
+        session: { regeneratedSecret: { clientId: 'client-2', clientSecret: 'not-yours', secretExpiresAt: '' } },
+      });
+      const res = mockResponse();
+
+      await controller().newSecret(req, res, jest.fn());
+
+      expect(res.data?.regenerated).toBeUndefined();
+      expect(req.session.regeneratedSecret).toBeUndefined();
     });
 
     test('deleting_should_need_the_confirmation', async () => {
@@ -587,9 +663,44 @@ describe('ApplicationsController', () => {
       expect(res.statusCode).toBe(503);
     });
 
+    test('a_delete_that_fails_but_left_the_application_gone_should_say_it_was_deleted', async () => {
+      Applications.getApplication.mockResolvedValueOnce(APPLICATION).mockResolvedValueOnce(undefined);
+      Applications.deleteApplication.mockRejectedValue(new BackendError('timeout'));
+      const res = mockResponse();
+      const req = forId({ body: { confirm: 'yes' } });
+
+      await controller().remove(req, res, jest.fn());
+
+      expect(req.session.notice?.text).toContain('Case Viewer has been deleted');
+      expect(res.redirected).toBe('/account/applications');
+    });
+
+    test('a_delete_that_fails_when_the_application_cannot_be_checked_should_say_so', async () => {
+      Applications.getApplication
+        .mockResolvedValueOnce(APPLICATION)
+        .mockRejectedValueOnce(new BackendError('down', 502));
+      Applications.deleteApplication.mockRejectedValue(new BackendError('timeout'));
+      const res = mockResponse();
+
+      await controller().remove(forId({ body: { confirm: 'yes' } }), res, jest.fn());
+
+      expect(res.statusCode).toBe(503);
+    });
+
     test('every_action_on_an_application_that_is_not_the_callers_should_be_not_found', async () => {
       Applications.getApplication.mockResolvedValue(undefined);
-      const actions = ['detail', 'access', 'editApis', 'saveEditedApis', 'api', 'confirmDelete', 'remove'] as const;
+      const actions = [
+        'detail',
+        'access',
+        'editApis',
+        'saveEditedApis',
+        'api',
+        'confirmRegenerate',
+        'regenerate',
+        'newSecret',
+        'confirmDelete',
+        'remove',
+      ] as const;
 
       for (const action of actions) {
         const next = jest.fn();
@@ -598,6 +709,7 @@ describe('ApplicationsController', () => {
       }
       expect(Applications.deleteApplication).not.toHaveBeenCalled();
       expect(Applications.grantAccess).not.toHaveBeenCalled();
+      expect(Applications.regenerateSecret).not.toHaveBeenCalled();
     });
   });
 });

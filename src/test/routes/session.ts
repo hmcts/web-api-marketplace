@@ -1,10 +1,6 @@
 import { expect } from 'chai';
 import request from 'supertest';
 
-jest.mock('../../main/services/Requests', () => ({
-  getRequestsFor: jest.fn().mockResolvedValue({ ok: true, requests: [] }),
-}));
-
 import { app } from '../../main/app';
 
 import { claimsFor, signInThroughEntra } from './helpers/entra';
@@ -47,15 +43,6 @@ describe('Session and the account navigation', () => {
       expect(res.text).to.contain('joe@example.com');
       expect(res.text).to.not.contain('Organisation');
     });
-  });
-
-  test('a_signed_out_visitor_should_be_redirected_away_from_the_account_page', async () => {
-    await request(app)
-      .get('/account')
-      .expect(res => {
-        expect(res.status).to.equal(302);
-        expect(res.headers.location).to.equal('/sign-in');
-      });
   });
 
   test('signing_out_should_return_the_navigation_to_sign_in', async () => {

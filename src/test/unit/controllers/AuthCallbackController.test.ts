@@ -1,9 +1,16 @@
 import AuthCallbackController from '../../../main/controllers/AuthCallbackController';
 import { MemoryStore, useDataStore } from '../../../main/modules/store';
+import { AMP_ADMIN } from '../../../main/services/AdminRole';
 import { newPkce } from '../../../main/services/Entra';
+import { recordSignInFailure, recordSignInSuccess } from '../../../main/services/SecurityEvents';
 import { ADA, StubEntra, codeFor, startStubEntra } from '../../stubs/entra';
 import { anonymous } from '../helpers/consumer';
 import { mockResponse } from '../mocks/mockResponse';
+
+jest.mock('../../../main/services/SecurityEvents', () => ({
+  recordSignInFailure: jest.fn(),
+  recordSignInSuccess: jest.fn(),
+}));
 
 const PKCE = newPkce();
 const STARTED = { state: 'the-state', nonce: 'the-nonce', codeVerifier: PKCE.verifier };
@@ -28,27 +35,58 @@ const callback = async (req = backFromEntra({ code: CODE, state: STARTED.state }
 };
 
 describe('AuthCallbackController', () => {
-  beforeEach(() => useDataStore(new MemoryStore()));
+  beforeEach(() => {
+    useDataStore(new MemoryStore());
+    jest.mocked(recordSignInFailure).mockClear();
+    jest.mocked(recordSignInSuccess).mockClear();
+  });
   afterEach(() => entra.reset());
 
   test('a_first_sign_in_should_start_a_session_as_the_entra_user_and_go_to_the_account', async () => {
     const { req, res } = await callback();
 
     expect(res.redirected).toBe('/account');
+    expect(recordSignInFailure).not.toHaveBeenCalled();
+    expect(recordSignInSuccess).toHaveBeenCalledWith('consumer');
     expect(req.session.user).toEqual({
       id: entra.savedUsers.get(ADA.oid)?.id,
       userReference: `user${String(entra.savedUsers.get(ADA.oid)?.id).padStart(3, '0')}`,
-      local: true,
       oid: ADA.oid,
       email: 'ada@example.com',
       name: 'Ada Lovelace',
     });
   });
 
-  test('a_later_sign_in_should_go_to_the_account', async () => {
-    const { res } = await callback();
+  test('an_admin_should_be_signed_in_as_an_admin', async () => {
+    entra.admins.add(ADA.oid);
+    const { req } = await callback();
+
+    expect(req.session.user?.roles).toEqual([AMP_ADMIN]);
+    expect(recordSignInSuccess).toHaveBeenCalledWith('admin');
+    expect(req.session.idToken).toBeDefined();
+  });
+
+  test('an_ordinary_user_should_hold_a_token_and_no_roles', async () => {
+    const { req } = await callback();
+
+    expect(req.session.user?.roles).toBeUndefined();
+    expect(req.session.idToken).toBeDefined();
+  });
+
+  test('a_returning_user_should_keep_their_account_and_take_entras_latest_name', async () => {
+    const first = await callback();
+    const renamed = codeFor({ ...ADA, name: 'Ada King' }, STARTED.nonce, PKCE.challenge);
+
+    const { req, res } = await callback(backFromEntra({ code: renamed, state: STARTED.state }));
 
     expect(res.redirected).toBe('/account');
+    expect(req.session.user).toMatchObject({
+      id: first.req.session.user?.id,
+      userReference: first.req.session.user?.userReference,
+      oid: ADA.oid,
+      name: 'Ada King',
+    });
+    expect(entra.savedUsers.get(ADA.oid)).toMatchObject({ id: first.req.session.user?.id, name: 'Ada King' });
   });
 
   test('a_sign_in_asked_for_by_another_page_should_still_go_to_the_account', async () => {
@@ -79,6 +117,8 @@ describe('AuthCallbackController', () => {
     expect(res.statusCode).toBe(503);
     expect(res.data?.problem).toBe('unavailable');
     expect(req.session.user).toBeUndefined();
+    expect(recordSignInFailure).toHaveBeenCalledWith('user_not_saved');
+    expect(recordSignInSuccess).not.toHaveBeenCalled();
   });
 
   test('a_code_brought_back_to_a_session_with_another_verifier_should_not_sign_anyone_in', async () => {
@@ -106,6 +146,7 @@ describe('AuthCallbackController', () => {
     expect(res.view).toBe('sign-in');
     expect(res.data?.problem).toBe('cancelled');
     expect(req.session.user).toBeUndefined();
+    expect(recordSignInFailure).toHaveBeenCalledWith('cancelled');
   });
 
   test.each([
@@ -119,6 +160,7 @@ describe('AuthCallbackController', () => {
     expect(res.statusCode).toBe(400);
     expect(res.data?.problem).toBe('expired');
     expect(req.session.user).toBeUndefined();
+    expect(recordSignInFailure).toHaveBeenCalledWith('state_mismatch');
   });
 
   test('entra_failing_to_swap_the_code_should_be_reported_as_an_outage', async () => {
@@ -129,6 +171,7 @@ describe('AuthCallbackController', () => {
     expect(res.statusCode).toBe(502);
     expect(res.data?.problem).toBe('unavailable');
     expect(req.session.user).toBeUndefined();
+    expect(recordSignInFailure).toHaveBeenCalledWith('token_exchange_failed');
   });
 
   test('a_token_that_cannot_be_trusted_should_not_sign_anyone_in', async () => {
@@ -139,5 +182,6 @@ describe('AuthCallbackController', () => {
     expect(res.statusCode).toBe(401);
     expect(res.data?.problem).toBe('rejected');
     expect(req.session.user).toBeUndefined();
+    expect(recordSignInFailure).toHaveBeenCalledWith('token_rejected');
   });
 });

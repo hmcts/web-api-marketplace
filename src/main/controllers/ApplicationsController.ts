@@ -4,8 +4,8 @@ import { NextFunction, Response } from 'express';
 import { AppRequest } from '../interfaces/AppRequest';
 import { Logger } from '../modules/logging';
 import { requireSignIn, takeNotice } from '../modules/session';
-import { CatalogueApi, getCatalogueApis, listedApiNames, offeredApis } from '../services/ApiCatalogue';
-import { instructionsFor, publisherId } from '../services/ApiInstructions';
+import { CatalogueApi, getCatalogueApis, includingSubscribed } from '../services/ApiCatalogue';
+import { instructionsFor } from '../services/ApiInstructions';
 import {
   ACCESS_ATTEMPTS,
   ACCESS_RETRY_SECONDS,
@@ -21,6 +21,7 @@ import {
   listApplications,
   maskSecret,
   ownerOf,
+  regenerateSecret,
   setApis,
   subscriptionKey,
   validateApis,
@@ -112,7 +113,7 @@ export default class ApplicationsController {
     }
     res.render(
       'applications/new/apis',
-      this.apisData(req.session.applicationDraft.apis ?? [], [], await this.offered())
+      this.apisData(req.session.applicationDraft.apis ?? [], [], await getCatalogueApis())
     );
   }
 
@@ -127,12 +128,12 @@ export default class ApplicationsController {
       return;
     }
 
-    const offered = await this.offered();
+    const catalogue = await getCatalogueApis();
     const selected = this.selectedApis(req);
-    const errors = validateApis(selected, offered);
+    const errors = validateApis(selected, catalogue);
 
     if (errors.length) {
-      res.status(400).render('applications/new/apis', this.apisData(selected, errors, offered));
+      res.status(400).render('applications/new/apis', this.apisData(selected, errors, catalogue));
       return;
     }
 
@@ -168,8 +169,7 @@ export default class ApplicationsController {
 
     const draft = req.session.applicationDraft;
     const catalogue = await getCatalogueApis();
-    const offered = offeredApis(catalogue, listedApiNames());
-    const errors = draft ? [...validateName(draft.name), ...validateApis(draft.apis ?? [], offered)] : [];
+    const errors = draft ? [...validateName(draft.name), ...validateApis(draft.apis ?? [], catalogue)] : [];
 
     if (!draft?.name || errors.length) {
       res.redirect(draft?.name ? '/account/applications/new/details' : '/account/applications');
@@ -202,10 +202,7 @@ export default class ApplicationsController {
     }
 
     delete req.session.applicationDraft;
-    const scopedTo = await publisherId();
-    req.session.save(() =>
-      res.render('applications/new/confirmation', { ...created, ...this.accessData(), publisherId: scopedTo })
-    );
+    req.session.save(() => res.render('applications/new/confirmation', { ...created, ...this.accessData() }));
   }
 
   // --------------------------------------------------------------- one application
@@ -224,7 +221,7 @@ export default class ApplicationsController {
       productionRequest: await this.productionRequestFor(req, application),
       notice: takeNotice(req),
       ...this.accessData(),
-      ...(await instructionsFor(application)),
+      instructions: await instructionsFor(application),
     });
   }
 
@@ -274,10 +271,13 @@ export default class ApplicationsController {
       return;
     }
 
-    const current = application.apis.map(api => api.apiName);
     res.render('applications/apis', {
       application,
-      ...this.apisData(current, [], await this.offered(current)),
+      ...this.apisData(
+        application.apis.map(api => api.shortCode),
+        [],
+        await this.listed(application.apis)
+      ),
     });
   }
 
@@ -289,21 +289,16 @@ export default class ApplicationsController {
       return;
     }
 
-    const catalogue = await getCatalogueApis();
-    const offered = offeredApis(
-      catalogue,
-      listedApiNames(),
-      application.apis.map(api => api.apiName)
-    );
+    const listed = await this.listed(application.apis);
     const selected = this.selectedApis(req);
-    const errors = validateApis(selected, offered);
+    const errors = validateApis(selected, listed);
 
     if (errors.length) {
-      res.status(400).render('applications/apis', { application, ...this.apisData(selected, errors, offered) });
+      res.status(400).render('applications/apis', { application, ...this.apisData(selected, errors, listed) });
       return;
     }
 
-    const changes = await setApis(this.owner(req), application, selected, catalogue);
+    const changes = await setApis(this.owner(req), application, selected, listed);
     const { added, removed, failed } = changes;
 
     req.session.notice = failed.length
@@ -331,7 +326,7 @@ export default class ApplicationsController {
       return;
     }
 
-    const subscription = application.apis.find(api => api.apiName === req.params.api);
+    const subscription = application.apis.find(api => api.shortCode === req.params.api);
     if (!subscription) {
       next();
       return;
@@ -344,6 +339,51 @@ export default class ApplicationsController {
       logger.error(`Could not read the key for ${subscription.subscriptionName}: ${(error as Error).message}`);
     }
     res.render('applications/api', { application, subscription, subscriptionKey: key });
+  }
+
+  @route('/:id/secret')
+  @GET()
+  public async confirmRegenerate(req: AppRequest, res: Response, next: NextFunction): Promise<void> {
+    const application = await this.find(req, res, next);
+    if (!application) {
+      return;
+    }
+    res.render('applications/secret', { application, maskedSecret: maskSecret(application.secretHint) });
+  }
+
+  @route('/:id/secret')
+  @POST()
+  public async regenerate(req: AppRequest, res: Response, next: NextFunction): Promise<void> {
+    const application = await this.find(req, res, next);
+    if (!application) {
+      return;
+    }
+
+    let regenerated;
+    try {
+      regenerated = await regenerateSecret(this.owner(req), application);
+    } catch (error) {
+      this.backendFailed(req, res, error);
+      return;
+    }
+
+    req.session.regeneratedSecret = { clientId: application.clientId, ...regenerated };
+    req.session.save(() => res.redirect(`/account/applications/${application.id}/secret/new`));
+  }
+
+  /** Redirected to, so a reload never repeats the POST, and the secret is read out of the session once. */
+  @route('/:id/secret/new')
+  @GET()
+  public async newSecret(req: AppRequest, res: Response, next: NextFunction): Promise<void> {
+    const application = await this.find(req, res, next);
+    if (!application) {
+      return;
+    }
+
+    const held = req.session.regeneratedSecret;
+    delete req.session.regeneratedSecret;
+    const regenerated = held?.clientId === application.clientId ? held : undefined;
+    req.session.save(() => res.render('applications/secret-regenerated', { application, regenerated }));
   }
 
   @route('/:id/delete')
@@ -372,8 +412,11 @@ export default class ApplicationsController {
     try {
       await deleteApplication(this.owner(req), application);
     } catch (error) {
-      this.backendFailed(req, res, error);
-      return;
+      if (!(await this.isGone(req, application))) {
+        this.backendFailed(req, res, error);
+        return;
+      }
+      logger.warn(`Delete of ${application.clientId} failed but the application is gone: ${(error as Error).message}`);
     }
     req.session.notice = {
       success: true,
@@ -386,7 +429,7 @@ export default class ApplicationsController {
   // ---------------------------------------------------------------------- helpers
 
   private owner(req: AppRequest): Owner {
-    return ownerOf(req.session.user as SignedInUser);
+    return ownerOf(req.session.user as SignedInUser, req.session.idToken);
   }
 
   private async find(req: AppRequest, res: Response, next: NextFunction): Promise<Application | undefined> {
@@ -425,6 +468,15 @@ export default class ApplicationsController {
     req.session.save(() => res.redirect('/account/applications'));
   }
 
+  /** Whether a delete that reported a failure took effect anyway, as when the request was sent twice. */
+  private async isGone(req: AppRequest, application: Application): Promise<boolean> {
+    try {
+      return (await getApplication(this.owner(req), application.clientId)) === undefined;
+    } catch {
+      return false;
+    }
+  }
+
   private backendFailed(req: AppRequest, res: Response, error: unknown): void {
     if (error instanceof BackendError && error.signInAgain) {
       req.session.destroy(() => res.redirect('/sign-in'));
@@ -459,9 +511,9 @@ export default class ApplicationsController {
     return { draft, errors, errorFor: Object.fromEntries(errors.map(error => [error.name, error.text])) };
   }
 
-  /** The APIs the application pages offer: see offeredApis. */
-  private async offered(alreadyChosen: string[] = []): Promise<CatalogueApi[]> {
-    return offeredApis(await getCatalogueApis(), listedApiNames(), alreadyChosen);
+  /** The catalogue, keeping any API an application already has: see includingSubscribed. */
+  private async listed(subscribed: { shortCode: string; apiTitle: string }[] = []): Promise<CatalogueApi[]> {
+    return includingSubscribed(await getCatalogueApis(), subscribed);
   }
 
   private apisData(selected: string[], errors: FieldError[], apis: CatalogueApi[]): Record<string, unknown> {
@@ -470,17 +522,17 @@ export default class ApplicationsController {
       errorFor: Object.fromEntries(errors.map(error => [error.name, error.text])),
       catalogueUnavailable: apis.length === 0,
       apiItems: apis.map(api => ({
-        value: api.name,
+        value: api.shortCode,
         text: api.title,
-        hint: api.description ? { text: api.description } : undefined,
-        checked: selected.includes(api.name),
+        hint: api.summary ? { text: api.summary } : undefined,
+        checked: selected.includes(api.shortCode),
       })),
     };
   }
 
   private async checkAnswersData(draft: ApplicationDraft): Promise<Record<string, unknown>> {
     const catalogue = await getCatalogueApis();
-    const titles = (draft.apis ?? []).map(name => catalogue.find(api => api.name === name)?.title ?? name);
+    const titles = (draft.apis ?? []).map(code => catalogue.find(api => api.shortCode === code)?.title ?? code);
 
     return {
       rows: [

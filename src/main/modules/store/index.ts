@@ -7,9 +7,8 @@ const logger = Logger.getLogger('store');
 
 /**
  * Where this service keeps the records service-api-marketplace has no endpoint for yet:
- * self-registered accounts and their email tokens, applications and their credentials,
- * and the requests only this service knows about (production credentials, new API
- * requests, and anything submitted by an account the backend has never heard of).
+ * which APIs each application subscribes to and whether its role is granted, and the
+ * requests only this service knows about.
  *
  * A stand-in, deliberately small: get, set and delete of JSON documents by key. Every
  * caller reads and writes whole documents, so swapping a service onto a real backend
@@ -104,11 +103,32 @@ export function useDataStore(store: DataStore): void {
  * sessions are there: more than one replica serves this service, and memory is per
  * replica.
  */
+const redisClients = new Map<string, { isReady: boolean }>();
+
+/** Records a Redis client so readiness can report whether the web can reach Redis. */
+export function trackRedisClient(name: string, client: { isReady: boolean }): void {
+  redisClients.set(name, client);
+}
+
+/** True when every Redis client is connected, and when none is configured, as the web then runs on memory. */
+export function redisReady(): boolean {
+  return [...redisClients.values()].every(client => client.isReady);
+}
+
+/**
+ * Azure Cache for Redis closes a connection that has been idle for 10 minutes, which the client
+ * reports as "Socket closed unexpectedly" before reconnecting, failing any request caught in between.
+ * A ping every 5 minutes keeps each connection in use, well inside that limit.
+ */
+export const REDIS_PING_INTERVAL_MS = 300_000;
+export const REDIS_CONNECT_TIMEOUT_MS = 5_000;
+
 export function configureDataStore(redis: RedisOptions): void {
   const { host, port, key, tls } = redis;
 
   if (!host) {
     logger.info('No REDIS_HOST configured, holding marketplace records in memory for this process only');
+    redisClients.delete('records');
     current = new MemoryStore();
     return;
   }
@@ -116,11 +136,17 @@ export function configureDataStore(redis: RedisOptions): void {
   const client = createClient({
     url: `${tls ? 'rediss' : 'redis'}://${host}:${port}`,
     password: key || undefined,
-    socket: tls ? { tls: true, servername: host } : {},
+    socket: tls
+      ? { tls: true, servername: host, connectTimeout: REDIS_CONNECT_TIMEOUT_MS }
+      : { connectTimeout: REDIS_CONNECT_TIMEOUT_MS },
+    pingInterval: REDIS_PING_INTERVAL_MS,
+    // Fail while disconnected, so a page shows an error rather than waiting for Redis to come back.
+    disableOfflineQueue: true,
   });
 
   client.on('error', error => logger.error(`Redis connection error: ${error.message}`));
   client.connect().catch(error => logger.error(`Could not connect to Redis at ${host}: ${error.message}`));
+  trackRedisClient('records', client);
 
   current = new RedisStore({
     get: storeKey => client.get(storeKey),

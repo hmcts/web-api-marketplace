@@ -10,14 +10,14 @@ export function normalise(email: string): string {
   return email.trim().toLowerCase();
 }
 
-/** The session's user, with the backend's id. Still `local`: the backend has no requests yet. */
+/** The session's user, with the backend's id. */
 export function toSignedInUser(claims: EntraClaims, id: number, userReference: string): SignedInUser {
   return {
     id,
     userReference,
-    local: true,
     oid: claims.oid,
     email: normalise(claims.email ?? ''),
     name: (claims.name ?? '').trim(),
+    roles: claims.roles,
   };
 }

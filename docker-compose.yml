@@ -8,8 +8,6 @@ services:
         - http_proxy
         - https_proxy
         - no_proxy
-        - PUPPETEER_SKIP_DOWNLOAD=true
-        - PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
     # Shares the mock's network, so the browser and this server both reach it at localhost:4600
     network_mode: service:entra-mock
     environment:
@@ -47,6 +45,10 @@ services:
     environment:
       POSTGRES_HOST: db
       ENTRA_BYPASS: 'true'
+      ENTRA_TENANT_ID: 00000000-0000-4000-8000-00000000c1a0
+      ADMIN_AUTH_AUDIENCE: local-web-api-marketplace
+      ADMIN_AUTH_ISSUER: http://localhost:4600/00000000-0000-4000-8000-00000000c1a0
+      ADMIN_AUTH_JWK_SET_URI: http://entra-mock:4600/00000000-0000-4000-8000-00000000c1a0/jwks
     depends_on:
       db:
         condition: service_healthy

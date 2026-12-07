@@ -5,8 +5,16 @@ import { AppRequest } from '../interfaces/AppRequest';
 import { Logger } from '../modules/logging';
 import { requireSignIn } from '../modules/session';
 import { Application, BackendError, listApplications, ownerOf } from '../services/Applications';
-import { statusText } from '../services/LocalRequests';
 import { sendEmail } from '../services/Notify';
+import {
+  CALL_VOLUMES,
+  DATA_COMBINED,
+  DATA_RECIPIENTS,
+  ORGANISATION_TYPES,
+  OWN_TEAM_ONLY,
+  answerLabel,
+  storedAnswerRows,
+} from '../services/ProductionRequestAnswers';
 import {
   ProductionRequestDetail,
   ProductionRequestSubmission,
@@ -14,17 +22,11 @@ import {
   listProductionRequests,
   submitProductionRequest,
 } from '../services/ProductionRequests';
+import { statusText } from '../services/RequestStatus';
 import { SignedInUser } from '../services/SignIn';
-import { FieldError, SummaryRow, toAnswerText } from '../services/answers';
+import { FieldError, SummaryRow, toAnswerList, toAnswerText } from '../services/answers';
 
 const logger = Logger.getLogger('production-credentials');
-
-/** What a production request expects to send, in calls per day. */
-const CALL_VOLUMES = [
-  { value: 'low', text: 'Low', hint: { text: 'Under 1,000 calls per day' } },
-  { value: 'medium', text: 'Medium', hint: { text: '1,000 to 100,000 calls per day' } },
-  { value: 'high', text: 'High', hint: { text: 'Over 100,000 calls per day' } },
-];
 
 /** The two questions about the data being requested and what comes out of using it. */
 export const DATA_ANSWER_MAX_LENGTH = 2000;
@@ -49,13 +51,14 @@ export default class ProductionCredentialsController {
     }
 
     const user = req.session.user as SignedInUser;
+    const token = req.session.idToken;
     const preselected = typeof req.query.application === 'string' ? req.query.application : undefined;
     const answers: Answers = {
       ...req.session.productionDraft,
       ...(preselected ? { application: preselected } : {}),
     };
 
-    res.render('production-credentials/form', await this.formData(user, answers, []));
+    res.render('production-credentials/form', await this.formData(user, answers, [], undefined, undefined, token));
   }
 
   @POST()
@@ -65,15 +68,19 @@ export default class ProductionCredentialsController {
     }
 
     const user = req.session.user as SignedInUser;
-    const applications = await this.applications(user);
-    const requested = await this.alreadyRequested(user);
+    const token = req.session.idToken;
+    const applications = await this.applications(user, token);
+    const requested = await this.alreadyRequested(user, token);
     const answers = this.toAnswers(req.body as Record<string, unknown>);
     const errors = this.validate(answers, applications, requested);
 
     if (errors.length) {
       res
         .status(400)
-        .render('production-credentials/form', await this.formData(user, answers, errors, applications, requested));
+        .render(
+          'production-credentials/form',
+          await this.formData(user, answers, errors, applications, requested, token)
+        );
       return;
     }
 
@@ -95,8 +102,9 @@ export default class ProductionCredentialsController {
     }
 
     const user = req.session.user as SignedInUser;
+    const token = req.session.idToken;
     res.render('production-credentials/check-answers', {
-      rows: this.summaryRows(draft, await this.applications(user)),
+      rows: this.summaryRows(draft, await this.applications(user, token)),
     });
   }
 
@@ -108,8 +116,9 @@ export default class ProductionCredentialsController {
     }
 
     const user = req.session.user as SignedInUser;
-    const applications = await this.applications(user);
-    const requested = await this.alreadyRequested(user);
+    const token = req.session.idToken;
+    const applications = await this.applications(user, token);
+    const requested = await this.alreadyRequested(user, token);
     const draft = req.session.productionDraft;
 
     if (!draft || this.validate(draft, applications, requested).length) {
@@ -120,7 +129,7 @@ export default class ProductionCredentialsController {
     const rows = this.summaryRows(draft, applications);
 
     try {
-      const request = await submitProductionRequest(ownerOf(user), this.toSubmission(draft));
+      const request = await submitProductionRequest(ownerOf(user, token), this.toSubmission(draft));
 
       sendEmail({
         template: 'production-request-received',
@@ -157,7 +166,8 @@ export default class ProductionCredentialsController {
     }
 
     const user = req.session.user as SignedInUser;
-    const request = await getProductionRequest(ownerOf(user), String(req.params.reference));
+    const token = req.session.idToken;
+    const request = await getProductionRequest(ownerOf(user, token), String(req.params.reference));
 
     if (!request) {
       next();
@@ -175,13 +185,17 @@ export default class ProductionCredentialsController {
     const text = (name: string) => toAnswerText(body, name);
     return {
       application: text('application'),
+      'organisation-type': text('organisation-type'),
       organisation: text('organisation'),
       'go-live-day': text('go-live-day'),
       'go-live-month': text('go-live-month'),
       'go-live-year': text('go-live-year'),
       'call-volume': text('call-volume'),
       'data-request': text('data-request'),
-      'proposed-outputs': text('proposed-outputs'),
+      'data-recipients': toAnswerList(body['data-recipients']),
+      'data-recipients-explanation': text('data-recipients-explanation'),
+      'data-combined': text('data-combined'),
+      'data-combined-description': text('data-combined-description'),
     };
   }
 
@@ -198,8 +212,14 @@ export default class ProductionCredentialsController {
         text: `${chosen.name} already has a production access request`,
       });
     }
+    if (!ORGANISATION_TYPES.some(type => type.value === text('organisation-type'))) {
+      errors.push({ name: 'organisation-type', text: 'Select your organisation' });
+    }
     if (!text('organisation')) {
-      errors.push({ name: 'organisation', text: 'Enter your organisation or team name' });
+      errors.push({
+        name: 'organisation',
+        text: 'Enter your team name (and organisation if external to HMCTS)',
+      });
     }
     const goLive = this.goLiveDate(answers);
     if (!goLive) {
@@ -213,7 +233,7 @@ export default class ProductionCredentialsController {
     if (!text('data-request')) {
       errors.push({
         name: 'data-request',
-        text: 'Describe the data request, how you plan to use it and why you need it',
+        text: 'Explain why you need access and how you will use the data',
       });
     } else if (text('data-request').length > DATA_ANSWER_MAX_LENGTH) {
       errors.push({
@@ -221,16 +241,58 @@ export default class ProductionCredentialsController {
         text: `Your description must be ${DATA_ANSWER_MAX_LENGTH} characters or fewer`,
       });
     }
-    if (!text('proposed-outputs')) {
-      errors.push({ name: 'proposed-outputs', text: 'Describe the proposed outputs from this data use' });
-    } else if (text('proposed-outputs').length > DATA_ANSWER_MAX_LENGTH) {
-      errors.push({
-        name: 'proposed-outputs',
-        text: `Your description must be ${DATA_ANSWER_MAX_LENGTH} characters or fewer`,
-      });
-    }
-
+    errors.push(...this.validateRecipients(answers), ...this.validateCombined(answers));
     return errors;
+  }
+
+  private validateRecipients(answers: Answers): FieldError[] {
+    const chosen = Array.isArray(answers['data-recipients']) ? answers['data-recipients'] : [];
+    const explanation =
+      typeof answers['data-recipients-explanation'] === 'string' ? answers['data-recipients-explanation'] : '';
+
+    if (!chosen.length || !chosen.every(value => DATA_RECIPIENTS.some(option => option.value === value))) {
+      return [{ name: 'data-recipients', text: 'Select who will have access to, or receive, the data' }];
+    }
+    const others = chosen.filter(value => value !== OWN_TEAM_ONLY);
+    if (others.length && !explanation) {
+      return [{ name: 'data-recipients-explanation', text: 'Briefly explain who will receive the data and why' }];
+    }
+    if (explanation.length > DATA_ANSWER_MAX_LENGTH) {
+      return [
+        {
+          name: 'data-recipients-explanation',
+          text: `Your explanation must be ${DATA_ANSWER_MAX_LENGTH} characters or fewer`,
+        },
+      ];
+    }
+    return [];
+  }
+
+  private validateCombined(answers: Answers): FieldError[] {
+    const chosen = typeof answers['data-combined'] === 'string' ? answers['data-combined'] : '';
+    const description =
+      typeof answers['data-combined-description'] === 'string' ? answers['data-combined-description'] : '';
+
+    if (!DATA_COMBINED.some(option => option.value === chosen)) {
+      return [{ name: 'data-combined', text: 'Select whether you will combine or link the API data with other data' }];
+    }
+    if (chosen !== 'no' && !description) {
+      return [
+        {
+          name: 'data-combined-description',
+          text: 'Briefly describe the other data and what the combined data will be used for',
+        },
+      ];
+    }
+    if (description.length > DATA_ANSWER_MAX_LENGTH) {
+      return [
+        {
+          name: 'data-combined-description',
+          text: `Your description must be ${DATA_ANSWER_MAX_LENGTH} characters or fewer`,
+        },
+      ];
+    }
+    return [];
   }
 
   private goLiveDate(answers: Answers): Date | undefined {
@@ -243,9 +305,9 @@ export default class ProductionCredentialsController {
     return date.getUTCDate() === day && date.getUTCMonth() === month - 1 ? date : undefined;
   }
 
-  private async applications(user: SignedInUser): Promise<Application[]> {
+  private async applications(user: SignedInUser, token?: string): Promise<Application[]> {
     try {
-      return await listApplications(ownerOf(user));
+      return await listApplications(ownerOf(user, token));
     } catch (error) {
       logger.error(`Could not list the applications for the form: ${(error as Error).message}`);
       return [];
@@ -253,9 +315,9 @@ export default class ProductionCredentialsController {
   }
 
   /** The applications that already have a request, by client id. */
-  private async alreadyRequested(user: SignedInUser): Promise<Set<string>> {
+  private async alreadyRequested(user: SignedInUser, token?: string): Promise<Set<string>> {
     try {
-      const requests = await listProductionRequests(ownerOf(user));
+      const requests = await listProductionRequests(ownerOf(user, token));
       return new Set(requests.map(request => request.clientId).filter((id): id is string => !!id));
     } catch (error) {
       logger.error(`Could not list the production requests for the form: ${(error as Error).message}`);
@@ -275,7 +337,8 @@ export default class ProductionCredentialsController {
         value: application?.name ?? '',
       },
       { key: 'APIs', value: application?.apis.map(api => api.apiTitle).join(', ') || 'None' },
-      { key: 'Organisation or team name', value: String(answers.organisation ?? '') },
+      { key: 'Organisation', value: label(ORGANISATION_TYPES, answers['organisation-type']) },
+      { key: 'Team name (and organisation if external to HMCTS?)', value: String(answers.organisation ?? '') },
       {
         key: 'Go-live date',
         value: goLive
@@ -289,7 +352,27 @@ export default class ProductionCredentialsController {
       },
       { key: 'Expected call volume', value: label(CALL_VOLUMES, answers['call-volume']) },
       { key: 'Data request', value: String(answers['data-request'] ?? '') },
-      { key: 'Proposed outputs', value: String(answers['proposed-outputs'] ?? '') },
+      {
+        key: 'Who will have access to, or receive, the data?',
+        value: (Array.isArray(answers['data-recipients']) ? answers['data-recipients'] : [])
+          .map(value => label(DATA_RECIPIENTS, value))
+          .join(', '),
+      },
+      ...(answers['data-recipients-explanation']
+        ? [{ key: 'Who will receive the data and why', value: String(answers['data-recipients-explanation']) }]
+        : []),
+      {
+        key: 'Will you combine or link the API data with other data?',
+        value: label(DATA_COMBINED, answers['data-combined']),
+      },
+      ...(answers['data-combined'] !== 'no' && answers['data-combined-description']
+        ? [
+            {
+              key: 'Other data and what the combined data will be used for',
+              value: String(answers['data-combined-description']),
+            },
+          ]
+        : []),
     ];
   }
 
@@ -297,42 +380,33 @@ export default class ProductionCredentialsController {
     const text = (name: string) => (typeof answers[name] === 'string' ? (answers[name] as string) : '');
     const goLive = this.goLiveDate(answers) as Date;
 
+    // The two explanations are left out when empty rather than sent blank, so a request the
+    // backend holds carries an answer only where one was asked for.
     return {
       clientId: text('application'),
       organisation: text('organisation'),
       goLiveDate: goLive.toISOString().slice(0, 10),
       callVolume: text('call-volume'),
       dataRequest: text('data-request'),
-      proposedOutputs: text('proposed-outputs'),
+      organisationType: text('organisation-type'),
+      dataRecipients: Array.isArray(answers['data-recipients']) ? answers['data-recipients'] : [],
+      dataCombined: text('data-combined'),
+      ...(text('data-recipients-explanation')
+        ? { dataRecipientsExplanation: text('data-recipients-explanation') }
+        : {}),
+      ...(text('data-combined-description') ? { dataCombinedDescription: text('data-combined-description') } : {}),
     };
   }
 
   private storedRows(request: ProductionRequestDetail): SummaryRow[] {
-    const label = (options: { value: string; text: string }[], value: string) =>
-      options.find(option => option.value === value)?.text ?? value;
-
     return [
       { key: 'Application', value: request.applicationName },
-      { key: 'Organisation or team name', value: request.organisation },
-      { key: 'Go-live date', value: this.formatDate(request.goLiveDate) },
-      { key: 'Expected call volume', value: label(CALL_VOLUMES, request.callVolume) },
-      { key: 'Data request', value: request.dataRequest },
-      { key: 'Proposed outputs', value: request.proposedOutputs },
+      ...(request.organisationType
+        ? [{ key: 'Organisation', value: answerLabel(ORGANISATION_TYPES, request.organisationType) }]
+        : []),
+      { key: 'Team name (and organisation if external to HMCTS?)', value: request.organisation },
+      ...storedAnswerRows(request),
     ];
-  }
-
-  private formatDate(isoDate: string): string {
-    const date = new Date(isoDate);
-
-    if (Number.isNaN(date.getTime())) {
-      return isoDate;
-    }
-    return new Intl.DateTimeFormat('en-GB', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }).format(date);
   }
 
   private async formData(
@@ -340,10 +414,11 @@ export default class ProductionCredentialsController {
     answers: Answers,
     errors: FieldError[],
     applications?: Application[],
-    requested?: Set<string>
+    requested?: Set<string>,
+    token?: string
   ): Promise<Record<string, unknown>> {
-    const owned = applications ?? (await this.applications(user));
-    const alreadyRequested = requested ?? (await this.alreadyRequested(user));
+    const owned = applications ?? (await this.applications(user, token));
+    const alreadyRequested = requested ?? (await this.alreadyRequested(user, token));
     const withoutARequest = owned.filter(application => !alreadyRequested.has(application.clientId));
 
     return {
@@ -358,6 +433,19 @@ export default class ProductionCredentialsController {
         },
       })),
       callVolumes: CALL_VOLUMES,
+      organisationTypeItems: ORGANISATION_TYPES.map(type => ({
+        ...type,
+        checked: type.value === answers['organisation-type'],
+      })),
+      dataRecipientItems: DATA_RECIPIENTS.map(option => ({
+        ...option,
+        checked: Array.isArray(answers['data-recipients']) && answers['data-recipients'].includes(option.value),
+        attributes: option.value === OWN_TEAM_ONLY ? { 'data-explanation-not-needed': 'true' } : undefined,
+      })),
+      dataCombinedItems: DATA_COMBINED.map(option => ({
+        ...option,
+        checked: option.value === answers['data-combined'],
+      })),
       dataAnswerMaxLength: DATA_ANSWER_MAX_LENGTH,
     };
   }

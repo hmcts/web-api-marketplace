@@ -5,14 +5,20 @@ import { AppRequest } from '../interfaces/AppRequest';
 import { Logger } from '../modules/logging';
 import { requireSignIn } from '../modules/session';
 import { ownerOf } from '../services/Applications';
-import { listLocalRequests, statusText } from '../services/LocalRequests';
+import { formatDate } from '../services/Dates';
 import { listProductionRequests } from '../services/ProductionRequests';
-import { RequestSummary, getRequestsFor } from '../services/Requests';
+import { statusText } from '../services/RequestStatus';
 import { SignedInUser } from '../services/SignIn';
 
 const logger = Logger.getLogger('account');
 
-type Row = RequestSummary & { href?: string };
+interface Row {
+  reference: string;
+  type: 'PRODUCTION';
+  submittedAt: string;
+  status: string;
+  href: string;
+}
 
 @route('/account')
 export default class AccountController {
@@ -23,40 +29,30 @@ export default class AccountController {
     }
 
     const user = req.session.user as SignedInUser;
-    // An account registered here is unknown to the backend, which would refuse its id.
-    const result = user.local ? { ok: true, requests: [] } : await getRequestsFor(user.id);
-    const production = await this.productionRequests(user);
-    const local = (await listLocalRequests(user.email)).filter(request => request.type !== 'PRODUCTION');
-    const requests: Row[] = [
-      ...result.requests,
-      ...production.requests.map(request => ({
+    const production = await this.productionRequests(user, req.session.idToken);
+    const requests: Row[] = production.requests
+      .map(request => ({
         reference: request.reference,
         type: 'PRODUCTION' as const,
         submittedAt: request.submittedAt,
         status: statusText(request.status),
         href: `/account/production-credentials/${request.reference}`,
-      })),
-      ...local.map(request => ({
-        reference: request.reference,
-        type: request.type,
-        submittedAt: request.submittedAt,
-        status: statusText(request.status),
-        href: undefined,
-      })),
-    ].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+      }))
+      .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
     res.render('account', {
       ...req.i18n?.getDataByLanguage(req.lng)?.account,
       user,
       myRequests: requests.map(request => this.forDisplay(request)),
-      couldNotLoad: !result.ok || !production.ok,
+      couldNotLoad: !production.ok,
     });
   }
 
   private async productionRequests(
-    user: SignedInUser
+    user: SignedInUser,
+    token?: string
   ): Promise<{ ok: boolean; requests: { reference: string; status: string; submittedAt: string }[] }> {
     try {
-      return { ok: true, requests: await listProductionRequests(ownerOf(user)) };
+      return { ok: true, requests: await listProductionRequests(ownerOf(user, token)) };
     } catch (error) {
       logger.error(`Could not list production requests: ${(error as Error).message}`);
       return { ok: false, requests: [] };
@@ -64,20 +60,6 @@ export default class AccountController {
   }
 
   private forDisplay(request: Row) {
-    return { ...request, submittedOn: this.formatDate(request.submittedAt) };
-  }
-
-  private formatDate(submittedAt: string): string {
-    const date = new Date(submittedAt);
-
-    if (Number.isNaN(date.getTime())) {
-      return submittedAt;
-    }
-
-    return new Intl.DateTimeFormat('en-GB', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    }).format(date);
+    return { ...request, submittedOn: formatDate(request.submittedAt) ?? request.submittedAt };
   }
 }

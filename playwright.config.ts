@@ -147,6 +147,11 @@ function resolveReporters(): ReporterDescription[] {
     ]);
   }
 
+  reporters.push([
+    './scripts/accessibility-report-reporter.mjs',
+    { outputFolder: process.env.PW_A11Y_OUTPUT ?? './test-results/accessibility-report' },
+  ]);
+
   return reporters;
 }
 
@@ -181,9 +186,12 @@ function resolveProjects() {
     grepInvert: /@performance/,
   }));
 
-  return process.env.ENV?.trim().toLowerCase() === 'preview'
-    ? [setupProject, edgeProject]
-    : [setupProject, edgeProject, ...standardProjects];
+  if (process.env.ENV?.trim().toLowerCase() === 'preview') {
+    return [setupProject, edgeProject];
+  }
+  return functionalConfig.allBrowsers
+    ? [setupProject, edgeProject, ...standardProjects]
+    : [setupProject, edgeProject, standardProjects[0]];
 }
 
 const config = defineConfig({
@@ -197,7 +205,8 @@ const config = defineConfig({
     baseURL: functionalConfig.urls.homePageUrl,
     ignoreHTTPSErrors: true,
     screenshot: 'only-on-failure',
-    trace: 'retain-on-failure',
+    // A trace records every value typed, so none is kept where tests sign in with a real password.
+    trace: process.env.AMP_TEST_USER_PASSWORD || process.env.AMP_TEST_ADMIN_PASSWORD ? 'off' : 'retain-on-failure',
     video: resolveVideoMode(),
   },
   projects: resolveProjects(),

@@ -1,10 +1,6 @@
 import { expect } from 'chai';
 import request from 'supertest';
 
-jest.mock('../../main/services/Requests', () => ({
-  getRequestsFor: jest.fn().mockResolvedValue({ ok: true, requests: [] }),
-}));
-
 import { app } from '../../main/app';
 
 import { claimsFor, signInThroughEntra } from './helpers/entra';
@@ -72,11 +68,20 @@ describe('Access control on the form journeys', () => {
     }
   );
 
-  test('the_publish_guidance_pages_should_still_be_reachable', async () => {
+  test('the_producer_onboarding_page_should_be_reachable', async () => {
     await request(app)
-      .get('/documentation/producer-guidance')
+      .get('/documentation/producer-onboarding')
       .expect(res => expect(res.status).to.equal(200));
   });
+
+  test.each(['/documentation/producer-guidance', '/documentation/producer-standards'])(
+    'the_old_producer_address_%s_should_be_gone',
+    async path => {
+      await request(app)
+        .get(path)
+        .expect(res => expect(res.status).to.equal(404));
+    }
+  );
 
   test('the_data_governance_standards_page_should_be_off_the_site_for_now', async () => {
     await request(app)
@@ -112,7 +117,7 @@ describe('Access control on the form journeys', () => {
     await agent
       .post('/account/delete-request')
       .type('form')
-      .send({ reference: 'PCR-2026-IPCOC1', type: 'PRODUCTION' })
+      .send({ reference: 'AMP-2026-IPCOC1', type: 'PRODUCTION' })
       .expect(res => expect(res.status).to.equal(404));
   });
 
@@ -120,5 +125,33 @@ describe('Access control on the form journeys', () => {
     await request(app)
       .get('/sign-in')
       .expect(res => expect(res.status).to.equal(302));
+  });
+
+  test('the_build_should_not_be_published_at_/info', async () => {
+    await request(app)
+      .get('/info')
+      .expect(res => {
+        expect(res.status).to.equal(404);
+        expect(res.text).to.not.contain('commit');
+      });
+  });
+
+  test('the_health_check_the_pipeline_polls_should_answer_without_the_build', async () => {
+    await request(app)
+      .get('/health')
+      .expect(res => {
+        expect(res.status).to.equal(200);
+        expect(res.text).to.not.contain('commit');
+        expect(res.text).to.not.contain('buildInfo');
+      });
+  });
+
+  test('the_probes_the_cluster_needs_should_stay_reachable', async () => {
+    await request(app)
+      .get('/health/liveness')
+      .expect(res => expect(res.status).to.equal(200));
+    await request(app)
+      .get('/health/readiness')
+      .expect(res => expect(res.status).to.equal(200));
   });
 });

@@ -14,8 +14,8 @@ import {
   maskSecret,
   maxApplicationsPerUser,
   ownerOf,
+  regenerateSecret,
   setApis,
-  shortCodeFor,
   subscriptionKey,
   validateApis,
   validateName,
@@ -26,7 +26,7 @@ jest.mock('axios');
 
 const request = axios.request as jest.MockedFunction<typeof axios.request>;
 
-const OWNER = { oid: '11111111-2222-3333-4444-555555555555', userReference: 'user001' };
+const OWNER = { oid: '11111111-2222-3333-4444-555555555555', userReference: 'user001', token: 'the-id-token' };
 const BACKEND_APP = {
   clientId: '1bf041a2-a57a-4255-b90f-d218736cda1f',
   tenantId: 'd44f885c-4fac-47bf-afde-d7d861ec4d7b',
@@ -79,8 +79,8 @@ describe('Applications', () => {
 
     test('at_least_one_api_from_the_catalogue_should_be_chosen', () => {
       expect(validateApis([], CATALOGUE)).toHaveLength(1);
-      expect(validateApis(['api-unknown'], CATALOGUE)).toHaveLength(1);
-      expect(validateApis(['api-one'], CATALOGUE)).toEqual([]);
+      expect(validateApis(['unknown'], CATALOGUE)).toHaveLength(1);
+      expect(validateApis(['one'], CATALOGUE)).toEqual([]);
     });
 
     test('the_owner_should_carry_the_users_reference_or_one_formatted_from_their_id', () => {
@@ -92,9 +92,7 @@ describe('Applications', () => {
       expect(ownerOf({ id: 1234, oid: 'o', email: '', name: '' }).userReference).toBe('user1234');
     });
 
-    test('an_api_the_marketplace_holds_should_map_to_its_short_code_and_the_secret_should_be_masked', () => {
-      expect(shortCodeFor('api-one')).toBe('one');
-      expect(shortCodeFor('api-not-in-the-marketplace')).toBeUndefined();
+    test('a_secret_should_be_masked_down_to_its_hint', () => {
       expect(maskSecret('Uc6')).toBe('Uc6****');
     });
   });
@@ -142,17 +140,13 @@ describe('Applications', () => {
           }),
       });
 
-      const created = await createApplication(
-        OWNER,
-        { name: ' Case Viewer ', apis: ['api-one', 'api-two'] },
-        CATALOGUE
-      );
+      const created = await createApplication(OWNER, { name: ' Case Viewer ', apis: ['one', 'two'] }, CATALOGUE);
 
       expect(call(0)).toMatchObject({
         method: 'POST',
         url: '/applications',
         data: { name: 'Case Viewer' },
-        headers: { requestingUserId: OWNER.oid },
+        headers: { Authorization: 'Bearer the-id-token' },
       });
       expect(call(1).data).toEqual({ clientId: BACKEND_APP.clientId, shortCode: 'one' });
       expect(call(2).data).toEqual({ clientId: BACKEND_APP.clientId, shortCode: 'two' });
@@ -181,7 +175,7 @@ describe('Applications', () => {
           }),
       });
 
-      const created = await createApplication(OWNER, { name: 'Case Viewer', apis: ['api-one'] }, CATALOGUE);
+      const created = await createApplication(OWNER, { name: 'Case Viewer', apis: ['one'] }, CATALOGUE);
 
       expect(created.application.apis[0]).toMatchObject({
         apiTitle: 'Court Schedule',
@@ -190,13 +184,16 @@ describe('Applications', () => {
       });
     });
 
-    test('an_api_the_marketplace_does_not_offer_should_be_reported_without_being_called', async () => {
-      answer({ 'POST /applications': () => ok({ ...BACKEND_APP, clientSecret: 's' }) });
+    test('an_api_the_marketplace_does_not_hold_should_be_reported_rather_than_fail_the_whole_creation', async () => {
+      answer({
+        'POST /applications': () => ok({ ...BACKEND_APP, clientSecret: 's' }),
+        'POST /apim/subscription-keys': () => refused(404, 'No API with short code three.'),
+      });
 
-      const created = await createApplication(OWNER, { name: 'Case Viewer', apis: ['api-three'] }, CATALOGUE);
+      const created = await createApplication(OWNER, { name: 'Case Viewer', apis: ['three'] }, CATALOGUE);
 
-      expect(request).toHaveBeenCalledTimes(1);
-      expect(created.failedApis).toEqual(['api-three']);
+      expect(created.application.apis).toEqual([]);
+      expect(created.failedApis).toEqual(['three']);
     });
 
     test('an_api_that_cannot_be_subscribed_should_be_reported_without_losing_the_secret', async () => {
@@ -205,7 +202,7 @@ describe('Applications', () => {
         'POST /apim/subscription-keys': () => refused(502, 'APIM could not be reached.'),
       });
 
-      const created = await createApplication(OWNER, { name: 'Case Viewer', apis: ['api-one'] }, CATALOGUE);
+      const created = await createApplication(OWNER, { name: 'Case Viewer', apis: ['one'] }, CATALOGUE);
 
       expect(created.clientSecret).toBe('Uc6Q~secret');
       expect(created.failedApis).toEqual(['API one']);
@@ -215,9 +212,7 @@ describe('Applications', () => {
     test('a_refusal_to_register_should_be_thrown_with_the_backends_status_and_message', async () => {
       answer({ 'POST /applications': () => refused(409, 'You already have an application called Case Viewer.') });
 
-      await expect(
-        createApplication(OWNER, { name: 'Case Viewer', apis: ['api-one'] }, CATALOGUE)
-      ).rejects.toMatchObject({
+      await expect(createApplication(OWNER, { name: 'Case Viewer', apis: ['one'] }, CATALOGUE)).rejects.toMatchObject({
         status: 409,
         message: 'You already have an application called Case Viewer.',
       });
@@ -226,7 +221,7 @@ describe('Applications', () => {
     test('an_unreachable_backend_should_throw_with_no_status', async () => {
       request.mockRejectedValue(new Error('connect ECONNREFUSED'));
 
-      const error = (await createApplication(OWNER, { name: 'Case Viewer', apis: ['api-one'] }, CATALOGUE).catch(
+      const error = (await createApplication(OWNER, { name: 'Case Viewer', apis: ['one'] }, CATALOGUE).catch(
         e => e
       )) as BackendError;
 
@@ -243,12 +238,12 @@ describe('Applications', () => {
         'POST /apim/subscription-keys': () => ok({ primaryKey: 'k' }),
         'GET /applications': () => ok([BACKEND_APP]),
       });
-      await createApplication(OWNER, { name: 'Case Viewer', apis: ['api-one'] }, CATALOGUE);
+      await createApplication(OWNER, { name: 'Case Viewer', apis: ['one'] }, CATALOGUE);
 
       const [listed] = await listApplications(OWNER);
 
       expect(listed).toMatchObject({ id: BACKEND_APP.clientId, name: 'Case Viewer', secretHint: 'Uc6' });
-      expect(listed.apis.map(api => api.apiName)).toEqual(['api-one']);
+      expect(listed.apis.map(api => api.shortCode)).toEqual(['one']);
     });
 
     test('the_tenant_should_come_from_the_backend_and_be_empty_while_it_sends_none', async () => {
@@ -302,7 +297,7 @@ describe('Applications', () => {
       createdAt: '',
       apis: [
         {
-          apiName: 'api-one',
+          shortCode: 'one',
           apiTitle: 'API one',
           publisherId: 'one',
           subscriptionName: 'amp-user001-case-viewer-one',
@@ -359,7 +354,7 @@ describe('Applications', () => {
         'POST /applications': () => ok({ ...BACKEND_APP, clientSecret: 's' }),
         'POST /apim/subscription-keys': () => ok({ primaryKey: 'k' }),
       });
-      return (await createApplication(OWNER, { name: 'Case Viewer', apis: ['api-one'] }, CATALOGUE)).application;
+      return (await createApplication(OWNER, { name: 'Case Viewer', apis: ['one'] }, CATALOGUE)).application;
     }
 
     test('changing_apis_should_revoke_the_removed_and_subscribe_the_added', async () => {
@@ -370,13 +365,98 @@ describe('Applications', () => {
         'POST /apim/subscription-keys': () => ok({ primaryKey: 'k2' }),
       });
 
-      const changes = await setApis(OWNER, application, ['api-two'], CATALOGUE);
+      const changes = await setApis(OWNER, application, ['two'], CATALOGUE);
 
-      expect(changes).toEqual({ added: ['api-two'], removed: ['api-one'], failed: [] });
+      expect(changes).toEqual({ added: ['two'], removed: ['one'], failed: [] });
       expect(call(0)).toMatchObject({
         method: 'DELETE',
         url: `/apim/subscription-keys/${application.apis[0].subscriptionName}`,
       });
+    });
+
+    test('a_removed_api_should_have_its_role_revoked_when_access_is_set_up', async () => {
+      const application = { ...(await created()), accessGranted: true };
+      request.mockReset();
+      answer({
+        'DELETE /apim/subscription-keys/*': () => ok(),
+        'POST /apim/subscription-keys': () => ok({ primaryKey: 'k2' }),
+        'DELETE /applications/*': () => ok(),
+        'POST /applications/*': () => ok(),
+      });
+
+      const changes = await setApis(OWNER, application, ['two'], CATALOGUE);
+
+      expect(changes).toEqual({ added: ['two'], removed: ['one'], failed: [] });
+      expect(call(1)).toMatchObject({
+        method: 'DELETE',
+        url: `/applications/${BACKEND_APP.clientId}/roles/one`,
+      });
+    });
+
+    test('a_removed_api_should_not_be_revoked_before_access_is_set_up', async () => {
+      const application = await created();
+      request.mockReset();
+      answer({ 'DELETE /apim/subscription-keys/*': () => ok() });
+
+      const changes = await setApis(OWNER, application, [], CATALOGUE);
+
+      expect(changes).toEqual({ added: [], removed: ['one'], failed: [] });
+      expect(request).toHaveBeenCalledTimes(1);
+    });
+
+    test('a_role_that_cannot_be_revoked_should_keep_the_api_and_report_it', async () => {
+      const application = { ...(await created()), accessGranted: true };
+      request.mockReset();
+      answer({
+        'DELETE /apim/subscription-keys/*': () => ok(),
+        'DELETE /applications/*': () => refused(502),
+      });
+
+      const changes = await setApis(OWNER, application, [], CATALOGUE);
+
+      expect(changes).toEqual({ added: [], removed: [], failed: ['API one'] });
+    });
+
+    test('an_added_api_should_be_granted_its_role_when_access_is_already_set_up', async () => {
+      const application = { ...(await created()), accessGranted: true };
+      request.mockReset();
+      answer({
+        'POST /apim/subscription-keys': () => ok({ primaryKey: 'k2' }),
+        'POST /applications/*': () => ok(),
+      });
+
+      const changes = await setApis(OWNER, application, ['one', 'two'], CATALOGUE);
+
+      expect(changes).toEqual({ added: ['two'], removed: [], failed: [] });
+      expect(call(1)).toMatchObject({
+        method: 'POST',
+        url: `/applications/${BACKEND_APP.clientId}/roles`,
+        data: { shortCode: 'two' },
+      });
+    });
+
+    test('an_added_api_should_not_be_granted_before_access_is_set_up', async () => {
+      const application = await created();
+      request.mockReset();
+      answer({ 'POST /apim/subscription-keys': () => ok({ primaryKey: 'k2' }) });
+
+      const changes = await setApis(OWNER, application, ['one', 'two'], CATALOGUE);
+
+      expect(changes).toEqual({ added: ['two'], removed: [], failed: [] });
+      expect(request).toHaveBeenCalledTimes(1);
+    });
+
+    test('an_added_api_whose_role_is_refused_should_be_reported_as_failed', async () => {
+      const application = { ...(await created()), accessGranted: true };
+      request.mockReset();
+      answer({
+        'POST /apim/subscription-keys': () => ok({ primaryKey: 'k2' }),
+        'POST /applications/*': () => refused(502),
+      });
+
+      const changes = await setApis(OWNER, application, ['one', 'two'], CATALOGUE);
+
+      expect(changes).toEqual({ added: [], removed: [], failed: ['API two'] });
     });
 
     test('a_change_that_fails_should_be_reported_and_the_rest_kept', async () => {
@@ -384,7 +464,7 @@ describe('Applications', () => {
       request.mockReset();
       answer({ 'POST /apim/subscription-keys': () => refused(502) });
 
-      const changes = await setApis(OWNER, application, ['api-one', 'api-two'], CATALOGUE);
+      const changes = await setApis(OWNER, application, ['one', 'two'], CATALOGUE);
 
       expect(changes).toEqual({ added: [], removed: [], failed: ['API two'] });
     });
@@ -402,6 +482,68 @@ describe('Applications', () => {
 
       expect(request.mock.calls.map(([config]) => config.method)).toEqual(['DELETE', 'DELETE']);
       expect((await getApplication(OWNER, BACKEND_APP.clientId))?.apis).toEqual([]);
+    });
+
+    test('regenerating_should_post_to_the_secret_endpoint_and_return_the_new_one', async () => {
+      const application = await created();
+      request.mockReset();
+      answer({
+        [`POST /applications/${BACKEND_APP.clientId}/secret`]: () =>
+          ok({ clientSecret: 'Uc6Q~brand-new', secretHint: 'Uc6', secretExpiresAt: '2028-11-26T10:15:30' }),
+      });
+
+      const regenerated = await regenerateSecret(OWNER, application);
+
+      expect(regenerated).toEqual({ clientSecret: 'Uc6Q~brand-new', secretExpiresAt: '2028-11-26T10:15:30' });
+      expect(request).toHaveBeenCalledTimes(1);
+    });
+
+    test('regenerating_should_leave_the_subscription_keys_alone', async () => {
+      const application = await created();
+      request.mockReset();
+      answer({ 'POST /applications/*': () => ok({ clientSecret: 'Uc6Q~brand-new' }) });
+
+      await regenerateSecret(OWNER, application);
+
+      expect(request.mock.calls.map(([config]) => config.url)).toEqual([
+        `/applications/${BACKEND_APP.clientId}/secret`,
+      ]);
+    });
+
+    test('a_secret_the_backend_refuses_should_come_back_as_the_failure', async () => {
+      const application = await created();
+      request.mockReset();
+      answer({ 'POST /applications/*': () => refused(502, 'Entra is unreachable') });
+
+      await expect(regenerateSecret(OWNER, application)).rejects.toMatchObject({ status: 502 });
+    });
+
+    test('an_application_already_deleted_should_count_as_deleted', async () => {
+      const application = await created();
+      request.mockReset();
+      answer({
+        'DELETE /apim/subscription-keys/*': () => refused(404),
+        [`DELETE /applications/${BACKEND_APP.clientId}`]: () => refused(404),
+        'GET /applications/*': () => ok(BACKEND_APP),
+      });
+
+      await deleteApplication(OWNER, application);
+
+      expect((await getApplication(OWNER, BACKEND_APP.clientId))?.apis).toEqual([]);
+    });
+
+    test('deleting_should_allow_the_registration_delete_thirty_seconds', async () => {
+      const application = await created();
+      request.mockReset();
+      answer({
+        'DELETE /apim/subscription-keys/*': () => ok(),
+        [`DELETE /applications/${BACKEND_APP.clientId}`]: () => ok(),
+      });
+
+      await deleteApplication(OWNER, application);
+
+      const registrationDelete = request.mock.calls.find(([config]) => config.url?.startsWith('/applications/'));
+      expect(registrationDelete?.[0].timeout).toBe(30000);
     });
 
     test('a_key_that_cannot_be_revoked_should_stop_the_delete', async () => {

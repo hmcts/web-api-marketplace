@@ -6,14 +6,14 @@ Express 5 + TypeScript + Nunjucks + GOV.UK Frontend, deployed to CNP (CFT) by Je
 Derived from [fact-public-frontend](https://github.com/hmcts/fact-public-frontend), which
 remains the reference for the module and testing patterns used here.
 
-|                     |                                                         |
-| ------------------- | ------------------------------------------------------- |
-| Product / component | `apim` / `frontend`                                     |
-| Helm chart          | `apim-marketplace-web`                                  |
-| Image               | `hmctsprod.azurecr.io/apim/marketplace-web`             |
-| Jenkins folder      | `HMCTS_j_to_z` (via the `jenkins-cft-j-z` GitHub topic) |
-| Key vault           | `apim-{env}` — shared with `service-api-marketplace`    |
-| Local port          | 3344 (HTTPS in development)                             |
+|                     |                                                                |
+| ------------------- | -------------------------------------------------------------- |
+| Product / component | `amp` / `marketplace-web`                                      |
+| Helm chart          | `amp-marketplace-web`                                          |
+| Image               | `hmctsprod.azurecr.io/amp/marketplace-web`                     |
+| Jenkins folder      | `HMCTS_j_to_z` (via the `jenkins-cft-j-z` GitHub topic)        |
+| Key vault           | `amp-marketplace-{env}` — created by `service-api-marketplace` |
+| Local port          | 3344 (HTTPS in development)                                    |
 
 ## Running locally
 
@@ -97,27 +97,26 @@ service-api-marketplace's own `docker-compose.yml` instead.
 
 ### Without Entra
 
-To work on the pages behind sign in without setting Entra up at all:
+To work on the pages behind sign in without the sandbox tenant, sign in through the local Entra
+mock instead. It issues real signed ID tokens, so the web and the service work exactly as they do
+against Entra:
 
 ```bash
-BYPASS_ENTRA=true npm run start:dev
+yarn entra-mock    # once: the mock on http://localhost:4600
+yarn start:local
 ```
 
-`/sign-in` then starts a session as John Doe (`john.doe@example.com`) without leaving the
-service. No Entra settings are needed at all: the secret is never read, so there is no
-`ENTRA_CLIENT_SECRET` to export and no Key Vault to be a reader of. The user is still saved
-in service-api-marketplace exactly as a real sign in saves it, so applications and requests
-work normally. To sign in through Entra again, drop the variable — anything but the exact
-value `true` leaves it off.
+Sign in as any user in `docker/entra-mock.json`, such as `local@amp.com`, or
+`functional-admin@amp.com` for the admin pages.
 
-It also needs `NODE_ENV` to be exactly `development`, which `start:dev` sets. `npm start`
-sets `production`, so the bypass is off there however the variable is set — as it is in
-every deployed environment, none of which sets `NODE_ENV` at all. The startup log says
-which you have:
+The service must verify the mock's tokens. Run it with:
 
-```
-BYPASS_ENTRA is on: /sign-in starts a session as john.doe@example.com WITHOUT Entra. Local development only
-BYPASS_ENTRA is set but ignored: it works only in development, and this is not. ...
+```bash
+ENTRA_TENANT_ID=00000000-0000-4000-8000-00000000c1a0 \
+ADMIN_AUTH_AUDIENCE=local-web-api-marketplace \
+ADMIN_AUTH_ISSUER=http://localhost:4600/00000000-0000-4000-8000-00000000c1a0 \
+ADMIN_AUTH_JWK_SET_URI=http://localhost:4600/00000000-0000-4000-8000-00000000c1a0/jwks \
+ENTRA_BYPASS=true ./gradlew bootRun
 ```
 
 Or let the server read the secret from Key Vault as it starts, with `DefaultAzureCredential`
@@ -136,7 +135,7 @@ registration hmcts/external-entra-id manages in the sandbox tenant and whose sec
 The client ID and the secret must belong to the same app registration, or Entra answers
 `AADSTS7000215` (invalid client secret). An `ENTRA_CLIENT_SECRET` that is already set wins.
 
-The server refuses to start without `ENTRA_CLIENT_SECRET`, unless `BYPASS_ENTRA` is on.
+The server refuses to start without `ENTRA_CLIENT_SECRET`.
 Export it; do not put it in a file in this repo. Locally everything else defaults to the HMCTS sandbox tenant (`entra` in
 `config/development.json`, loaded only when `NODE_ENV` is `development`). Deployed
 environments run as `production` and have no defaults: they refuse to start until every
@@ -166,6 +165,19 @@ yarn test:unit     # jest
 yarn test:routes   # supertest route tests
 yarn test:functional  # playwright
 ```
+
+### Where each test runs
+
+Tags on a Playwright test decide which pipeline runs it, so moving a test is a one-word change.
+
+| Tag        | Master build (AAT)                                          | Nightly (AAT, weekdays 07:00)       |
+| ---------- | ----------------------------------------------------------- | ----------------------------------- |
+| none       | Edge and Chrome                                             | all six browsers                    |
+| `@smoke`   | first, in its own stage; the build stops if it fails        | in Chrome                           |
+| `@a11y`    | runs in Edge and Chrome, accessibility audit in Chrome only | runs and audits in all six browsers |
+| `@nightly` | not run                                                     | all six browsers                    |
+
+Preview runs Edge only. `@backend` checks that the web reaches the service.
 
 ## Structure
 
@@ -203,10 +215,9 @@ The consumer onboarding journey, end to end:
 | Regenerate client secret, delete             | `/account/applications/:id/client-secret`, `.../delete`  |
 | Request production credentials, follow it    | `/account/production-credentials`, `.../:reference`      |
 
-The site lists only the feed's APIs named in `catalogue.listedApis` (`CATALOGUE_LISTED_APIS`,
-a JSON array; empty means every API in the feed), in the catalogue and for applications alike.
-The page of an API outside the list is not found. An application that already has one keeps
-seeing it on its "change APIs" page, so saving does not revoke it.
+The catalogue lists the APIs the backend marks as listed (`/catalogue`); the page of any other
+API is not found. An application that already has an API no longer listed keeps seeing it on its
+"change APIs" page, so saving does not revoke it.
 
 A user can hold at most `applications.maxPerUser` applications (`APPLICATIONS_MAX_PER_USER`,
 default 5; set it in an environment's cnp-flux-config values to change it there, e.g. prod). At
@@ -215,21 +226,23 @@ sends the user back to it with the reason. The count is taken again before an ap
 created, so one started in another tab cannot go over. Only this app enforces the limit: it counts
 the user's applications from the backend's list.
 
-On an application's page, the Scheduling and Listing Court Schedule row has a collapsible panel
-right under it, "How to get an access token and call an API". It shows the Publisher ID (scope),
-then curl commands to get a token and to call SLC and its scenarios. The token endpoint uses the
-tenant the backend returns (`tenantId`), and the scope is the Publisher ID followed by
-`/.default`. The Publisher ID (`apiEndpoints.publisherId`) is the marketplace API's app
-registration in Entra, the same for every API.
+On an application's page, each API in **APIs added** has a collapsible panel right under its
+row, "How to get an access token and call {API title}". It shows that API's Publisher ID
+(scope), then a curl command to get a token. The token endpoint uses the tenant the backend
+returns (`tenantId`), and the scope is the Publisher ID followed by `/.default`. The Publisher
+ID is the API's own Entra app (`resourceAppId` on the backend's `/catalogue/{shortCode}`). If the
+marketplace cannot be reached, it shows `{publisher_id}`.
 
-The calls go to the environment's API Management gateway (e.g.
-`https://sps-api-mgmt.sandbox.api.hmcts.net`). The page adds SLC's path, `/amp/try/slc`, then
-`/case/{case_urn}/courtschedule` or `/scenarios`. The gateways are in
-`apiEndpoints.apimBaseUrls` in `config/default.json`, one per environment, and nothing is set
-in cnp-flux-config. The environment is `PLATFORM_ENVIRONMENT`, which the chart sets from
-`global.environment`; locally it is `sandbox`, from `config/development.json`. Changing a
-gateway, or adding one for a new environment, needs a release. An environment with no gateway
-leaves the calls out and shows only the token request.
+The panel does not list the API's endpoints. Under "Run try it now in developer portal" it links
+to "{API title} API reference", the API's page in the APIM developer portal (for example
+`https://amp-portal.sandbox.api.hmcts.net/api-details#api=<apim-name>`). The backend builds that
+link from `DEVELOPER_PORTAL_URL` and the API's APIM name, and returns it as `portalUrl` on
+`/catalogue/{shortCode}`. That endpoint reads the portal on every call, so this app caches each
+link for 10 minutes. Where the backend returns no link, or can't be reached, the panel leaves the
+portal section out.
+
+The "Application created" page shows the client ID and the secret, which is shown only there.
+The Publisher ID and subscription keys are on the application's page.
 
 `src/test/routes/links.ts` crawls every internal link signed out and signed in, and fails the
 build on any that do not work.
@@ -258,8 +271,7 @@ reaches this service. The flow is OpenID Connect's authorization code flow:
 
 Signing out ends Entra's session too, then comes back to the home page.
 
-`BYPASS_ENTRA=true` skips steps 1 to 3 and starts the session at step 4, as a fixed user
-(`services/EntraBypass.ts`). Development only — see [Without Entra](#without-entra).
+Locally, the same steps run against the Entra mock — see [Without Entra](#without-entra).
 
 The tests sign in against a stub tenant (`src/test/stubs/entra.ts`) that issues really
 signed tokens, so the same requests and checks run as in production. Only Entra's own pages
@@ -270,39 +282,37 @@ are skipped.
 These are deliberate, and each is confined to one service so it can be swapped for a backend
 call without touching the journeys:
 
-- **Users** (`services/Profiles.ts`) — turns what Entra says into the signed-in user. The
-  backend holds users but not yet requests, so every user is still `local`: their production
-  credentials requests go to the data store.
+- **Users** (`services/Profiles.ts`) — turns what Entra says into the signed-in user.
 - **Applications** (`services/Applications.ts`) — registered for real through the backend's
-  `/applications` (Entra) and `/apim/subscription-keys` (APIM), sending the user's `oid` as
-  `requestingUserId`. The secret is shown once, on the page after creating it. The backend does
+  `/applications` (Entra) and `/apim/subscription-keys` (APIM), sending the user's ID token as a
+  bearer token. The secret is shown once, on the page after creating it. The backend does
   not yet record which subscription keys belong to an application or whether its role
   (`APPLICATIONS_ROLE`, default `app.read`) has been granted, so those are kept here against the
   client ID, and subscription keys are given temporary names under the user's prefix,
   `amp-user001-temp-…`, which the backend requires.
-- **Production credentials requests** (`services/LocalRequests.ts`) — stored here, and
-  listed under My requests, until the backend has somewhere to put them. There is no access
-  request ("subscribe") journey: an API is added to an application instead.
+- **Production credentials requests** (`services/ProductionRequests.ts`) — submitted to and
+  listed from the backend's `/production-requests`, and shown under My requests. There is no
+  access request ("subscribe") journey: an API is added to an application instead.
 - **GOV.UK Notify** (`services/Notify.ts`) — no email is sent. The page that follows shows the
   email, with its link, while `NOTIFY_SHOW_EMAILS_ON_PAGE` is true (the default). Turn it off
   once Notify is wired in.
 
-All of it is held in the data store (`modules/store`): the session Redis when `REDIS_HOST` is
-set, otherwise memory for that one process.
+The application links above are held in the data store (`modules/store`): the session Redis
+when `REDIS_HOST` is set, otherwise memory for that one process.
 
 ## Outstanding
 
 These are known gaps from the initial AMP-1031 onboarding, not oversights:
 
 - **App Insights is stubbed.** `APPLICATIONINSIGHTS_ENABLED: 'false'` in the chart. There is
-  no `azurerm_application_insights` resource for the `apim` product, and the `apim-{env}`
-  vault holds only the `marketplace-POSTGRES-*` secrets. Once a connection string exists in
-  the vault and the managed identity has _Key Vault Secrets User_ on it, add `aadIdentityName`
-  and `keyVaults` back to `charts/apim-marketplace-web/values.yaml`.
-- **Entra in sandbox** is wired in cnp-flux-config (`apps/apim/apim-marketplace-web/sbox.yaml`):
+  no `azurerm_application_insights` resource for the `amp` product, and the
+  `amp-marketplace-{env}` vault holds no connection string. Once one exists in the vault and
+  the managed identity has _Key Vault Secrets User_ on it, add `aadIdentityName` and
+  `keyVaults` back to `charts/amp-marketplace-web/values.yaml`.
+- **Entra in sandbox** is wired in cnp-flux-config (`apps/amp/amp-marketplace-web/sbox.yaml`):
   `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET` and `ENTRA_TENANT_ID` are mounted from `kvspsextidsbox`,
   where hmcts/external-entra-id writes them, and read with the pod's workload identity
-  (`workloadClientID` `775648eb-…`, `apim-sandbox-mi`). `modules/properties-volume` maps them into
+  (`workloadClientID` `fb098a2c-…`, `amp-sandbox-mi`). `modules/properties-volume` maps them into
   the Entra config.
 - **Entra in AAT and demo** is switched off (`ENTRA_ENABLED=false` in cnp-flux-config's
   `aat.yaml` and `demo.yaml`, and in `values.aat.template.yaml` for the pipeline's AAT deploy),
