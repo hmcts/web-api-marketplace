@@ -346,7 +346,7 @@ export default class AdminController {
         organisation: found.organisation,
         applicationId: found.applicationId ?? undefined,
         applicationName: found.applicationName,
-        apis: found.apis.join(', ') || 'None',
+        apis: found.apis,
       },
       canRecordDecision: recordDecisionEnabled() && isMarketplaceAdmin(req.session.user as SignedInUser),
       answers: storedAnswerRows({

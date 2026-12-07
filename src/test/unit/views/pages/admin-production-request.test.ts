@@ -10,7 +10,7 @@ const request = {
   organisation: 'Northshire Police, custody team',
   applicationId: 10,
   applicationName: 'Custody listings feed',
-  apis: 'Court Schedule, Courthouse Reference Data',
+  apis: ['Court Schedule', 'Courthouse Reference Data'],
 };
 const answers = [
   { key: 'Go-live date', value: '1 December 2026' },
@@ -28,6 +28,12 @@ const keysIn = (html: string, id: string) => {
   return [...list.matchAll(/<dt class="govuk-summary-list__key">\s*([^<]+?)\s*<\/dt>/g)].map(m => m[1]);
 };
 
+const itemsIn = (html: string, id: string) => {
+  const section = html.slice(html.indexOf(`id="${id}"`));
+  const list = section.slice(0, section.indexOf('</ul>'));
+  return [...list.matchAll(/<li>\s*([^<]+?)\s*<\/li>/g)].map(m => m[1]);
+};
+
 describe('Admin production request page', () => {
   test('the_request_should_be_headed_by_reference_with_its_status_and_date', () => {
     const html = render();
@@ -38,19 +44,26 @@ describe('Admin production request page', () => {
     expect(html).toContain('Submitted 8 September 2026');
   });
 
-  test('who_asked_should_list_the_requester_organisation_application_and_apis', () => {
+  test('who_asked_should_list_the_requester_organisation_and_application', () => {
     const html = render();
 
     expect(html).toContain('<h2 class="govuk-heading-m">Who asked</h2>');
-    expect(keysIn(html, 'request-who-asked')).toEqual([
-      'Requested by',
-      'Organisation or team name',
-      'Application',
-      'APIs',
-    ]);
+    expect(keysIn(html, 'request-who-asked')).toEqual(['Requested by', 'Organisation or team name', 'Application']);
     expect(html).toContain('<a class="govuk-link" href="/admin/users/5">Priya Shah</a><br>priya.shah@example.com');
     expect(html).toContain('<a class="govuk-link" href="/admin/applications/10">Custody listings feed</a>');
-    expect(html).toContain('Court Schedule, Courthouse Reference Data');
+  });
+
+  test('apis_in_this_request_should_name_every_api_the_request_is_for', () => {
+    const html = render();
+
+    expect(html).toContain('<h2 class="govuk-heading-m">APIs in this request</h2>');
+    expect(itemsIn(html, 'request-apis')).toEqual(['Court Schedule', 'Courthouse Reference Data']);
+  });
+
+  test('a_request_for_no_apis_should_say_none', () => {
+    const html = render({ request: { ...request, apis: [] } });
+
+    expect(html).toContain('<p class="govuk-body" id="request-apis">None</p>');
   });
 
   test('an_organisation_type_should_be_listed_when_given', () => {
