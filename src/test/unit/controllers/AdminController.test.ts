@@ -20,6 +20,8 @@ const {
   getAdminProductionRequest,
 } = require('../../../main/services/AdminProductionRequests');
 const { listAdminUsers, getAdminUser } = require('../../../main/services/AdminUsers');
+jest.mock('../../../main/services/Features', () => ({ recordDecisionEnabled: jest.fn() }));
+const { recordDecisionEnabled } = require('../../../main/services/Features');
 
 const GRACE_DETAIL = {
   id: 2,
@@ -713,6 +715,7 @@ describe('AdminController production request page', () => {
   beforeEach(() => {
     (getAdminProductionRequest as jest.Mock).mockReset();
     (getAdminProductionRequest as jest.Mock).mockResolvedValue(REQUEST_DETAIL);
+    (recordDecisionEnabled as jest.Mock).mockReturnValue(true);
   });
 
   test('one_request_should_show_who_asked_and_their_answers', async () => {
@@ -752,6 +755,31 @@ describe('AdminController production request page', () => {
 
     expect((data.request as { applicationId: unknown }).applicationId).toBeUndefined();
     expect((data.request as { apis: string[] }).apis).toEqual([]);
+  });
+
+  test('an_admin_should_be_offered_the_decision_form_where_the_feature_is_on', async () => {
+    const { data } = await requestPage('AMP-7K2MHQ4D');
+
+    expect(data.canRecordDecision).toBe(true);
+  });
+
+  test('an_environment_without_the_feature_should_not_offer_the_decision_form', async () => {
+    (recordDecisionEnabled as jest.Mock).mockReturnValue(false);
+
+    const { data } = await requestPage('AMP-7K2MHQ4D');
+
+    expect(data.canRecordDecision).toBe(false);
+  });
+
+  test('a_signed_in_consumer_should_get_not_found_rather_than_the_request', async () => {
+    const consumer = { id: 9, email: 'sam@example.com', name: 'Sam Consumer', roles: [] };
+
+    const { res, data } = await requestPage('AMP-7K2MHQ4D', { user: consumer, idToken: ID_TOKEN });
+
+    expect(res.statusCode).toBe(404);
+    expect(res.view).toBe('not-found');
+    expect(data?.canRecordDecision).toBeUndefined();
+    expect(getAdminProductionRequest as jest.Mock).not.toHaveBeenCalled();
   });
 
   test('an_unknown_request_should_be_handed_on_to_not_found', async () => {

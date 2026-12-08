@@ -16,10 +16,11 @@ import {
   getAdminProductionRequest,
   listAdminProductionRequests,
 } from '../services/AdminProductionRequests';
-import { requireMarketplaceAdmin } from '../services/AdminRole';
+import { isMarketplaceAdmin, requireMarketplaceAdmin } from '../services/AdminRole';
 import { AdminUser, AdminUserDetail, getAdminUser, listAdminUsers } from '../services/AdminUsers';
 import { BackendError, Owner, ownerOf } from '../services/Applications';
 import { formatDate } from '../services/Dates';
+import { recordDecisionEnabled } from '../services/Features';
 import { ORGANISATION_TYPES, answerLabel, storedAnswerRows } from '../services/ProductionRequestAnswers';
 import { statusText } from '../services/RequestStatus';
 import { SignedInUser } from '../services/SignIn';
@@ -347,6 +348,7 @@ export default class AdminController {
         applicationName: found.applicationName,
         apis: found.apis,
       },
+      canRecordDecision: recordDecisionEnabled() && isMarketplaceAdmin(req.session.user as SignedInUser),
       answers: storedAnswerRows({
         goLiveDate: found.goLiveDate,
         callVolume: found.callVolume,

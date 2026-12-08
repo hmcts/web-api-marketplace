@@ -103,4 +103,28 @@ describe('Admin production request page', () => {
     expect(html).toContain('This production credentials request could not be loaded just now.');
     expect(html).not.toContain('govuk-summary-list');
   });
+
+  test('recording_a_decision_should_offer_every_outcome_and_a_message_to_the_requester', () => {
+    const html = render({ canRecordDecision: true });
+
+    expect(html).toContain('Record the decision');
+    expect(html).toContain('value="APPROVED"');
+    expect(html).toContain('value="MORE_INFORMATION_NEEDED"');
+    expect(html).toContain('value="DECLINED"');
+    expect(html).toContain('value="IN_REVIEW"');
+    expect(html).toContain('Message to the requester');
+    expect(html).toContain('Record decision and email Priya Shah');
+  });
+
+  test('recording_a_decision_should_be_hidden_when_the_feature_is_off', () => {
+    const html = render({ canRecordDecision: false });
+
+    expect(html).not.toContain('Record the decision');
+    expect(html).not.toContain('value="APPROVED"');
+    expect(html).not.toContain('Message to the requester');
+  });
+
+  test('a_page_that_never_sets_the_flag_should_not_show_the_decision_form', () => {
+    expect(render()).not.toContain('Record the decision');
+  });
 });

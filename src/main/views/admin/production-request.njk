@@ -3,6 +3,9 @@
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
 {% from "govuk/components/tag/macro.njk" import govukTag %}
 {% from "govuk/components/warning-text/macro.njk" import govukWarningText %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+{% from "govuk/components/character-count/macro.njk" import govukCharacterCount %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
 
 {% set pageTitle = "Production credentials request " + (request.reference if request else "") + " - HMCTS API Marketplace - GOV.UK" %}
 {% set section = "admin" %}
@@ -71,6 +74,43 @@
         {% endfor %}
         <h2 class="govuk-heading-m">Their answers</h2>
         {{ govukSummaryList({ rows: answerRows, attributes: { id: "request-answers" } }) }}
+
+        {% if canRecordDecision %}
+          {% set requesterName = request.requester.name if request.requester else "the requester" %}
+
+          <h2 class="govuk-heading-m" id="record-decision">Record the decision</h2>
+
+          <p class="govuk-body">
+            Record your decision. We email {{ requesterName }}{% if request.requester %} ({{ request.requester.email }}){% endif %}
+            straight away. If it is approved, they sign in and get their own production credentials.
+          </p>
+
+          <form method="post" novalidate>
+            {{ csrfField() }}
+
+            {{ govukRadios({
+              name: "decision",
+              fieldset: { legend: { text: "Decision", classes: "govuk-fieldset__legend--s" } },
+              items: [
+                { value: "APPROVED", text: "Approved", hint: { text: "The requester can then sign in and get production credentials." } },
+                { value: "MORE_INFORMATION_NEEDED", text: "More information needed", hint: { text: "Say what you need in the message." } },
+                { value: "DECLINED", text: "Declined", hint: { text: "Say why in the message." } },
+                { value: "IN_REVIEW", text: "In review", hint: { text: "You have started reviewing it." } }
+              ],
+              attributes: { id: "decision" }
+            }) }}
+
+            {{ govukCharacterCount({
+              label: { text: "Message to the requester", classes: "govuk-label--s" },
+              hint: { text: "Goes in the email and on their request page. Optional when approving." },
+              id: "decision-message",
+              name: "decision-message",
+              maxlength: 2000
+            }) }}
+
+            {{ govukButton({ text: "Record decision and email " + requesterName, attributes: { id: "record-decision-submit" } }) }}
+          </form>
+        {% endif %}
       {% endif %}
     </div>
   </div>
