@@ -1,4 +1,4 @@
-import { GET, route } from 'awilix-express';
+import { GET, POST, route } from 'awilix-express';
 import { NextFunction, Response } from 'express';
 
 import { AppRequest } from '../interfaces/AppRequest';
@@ -13,8 +13,11 @@ import {
 import {
   AdminProductionRequestDetail,
   AdminProductionRequestSummary,
+  ProductionDecision,
   getAdminProductionRequest,
   listAdminProductionRequests,
+  recordAdminProductionDecision,
+  validateDecision,
 } from '../services/AdminProductionRequests';
 import { isMarketplaceAdmin, requireMarketplaceAdmin } from '../services/AdminRole';
 import { AdminUser, AdminUserDetail, getAdminUser, listAdminUsers } from '../services/AdminUsers';
@@ -24,6 +27,7 @@ import { recordDecisionEnabled } from '../services/Features';
 import { ORGANISATION_TYPES, answerLabel, storedAnswerRows } from '../services/ProductionRequestAnswers';
 import { statusText } from '../services/RequestStatus';
 import { SignedInUser } from '../services/SignIn';
+import { FieldError } from '../services/answers';
 
 const logger = Logger.getLogger('admin');
 
@@ -337,6 +341,64 @@ export default class AdminController {
     }
 
     res.render('admin/production-request', {
+      ...this.productionRequestView(req, found),
+      decided: req.query.decided !== undefined,
+    });
+  }
+
+  @route('/production-requests/:reference')
+  @POST()
+  public async recordDecision(req: AppRequest, res: Response, next: NextFunction): Promise<void> {
+    if (!requireMarketplaceAdmin(req, res)) {
+      return;
+    }
+    if (!recordDecisionEnabled()) {
+      next();
+      return;
+    }
+
+    const reference = String(req.params.reference);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const decision: ProductionDecision = {
+      decision: String(body.decision ?? ''),
+      message: String(body['decision-message'] ?? ''),
+    };
+    const errors = validateDecision(decision);
+
+    try {
+      if (errors.length) {
+        const found = await getAdminProductionRequest(owner(req), reference);
+        if (!found) {
+          next();
+          return;
+        }
+        res.status(400).render('admin/production-request', this.productionRequestView(req, found, decision, errors));
+        return;
+      }
+
+      if (!(await recordAdminProductionDecision(owner(req), reference, decision))) {
+        next();
+        return;
+      }
+      logger.info(`Production request ${reference} was decided ${decision.decision}`);
+      res.redirect(`/admin/production-requests/${encodeURIComponent(reference)}?decided`);
+    } catch (error) {
+      if (tokenRefused(error)) {
+        signInAgain(req, res);
+        return;
+      }
+      logger.error(`Could not decide production request ${reference}: ${(error as Error).message}`);
+      res.status(502).render('admin/production-request', { couldNotRecord: true });
+    }
+  }
+
+  private productionRequestView(
+    req: AppRequest,
+    found: AdminProductionRequestDetail,
+    decision?: ProductionDecision,
+    errors: FieldError[] = []
+  ): Record<string, unknown> {
+    return {
       request: {
         reference: found.reference,
         status: statusText(found.status),
@@ -349,6 +411,9 @@ export default class AdminController {
         apis: found.apis,
       },
       canRecordDecision: recordDecisionEnabled() && isMarketplaceAdmin(req.session.user as SignedInUser),
+      decision,
+      errors,
+      errorFor: Object.fromEntries(errors.map(error => [error.name, error.text])),
       answers: storedAnswerRows({
         goLiveDate: found.goLiveDate,
         callVolume: found.callVolume,
@@ -360,7 +425,7 @@ export default class AdminController {
         proposedOutputs: found.proposedOutputs ?? undefined,
       }),
       couldNotLoad: false,
-    });
+    };
   }
 }
 
