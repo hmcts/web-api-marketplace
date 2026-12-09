@@ -190,7 +190,7 @@ test.describe('Signed in', () => {
   });
 
   test(
-    'production_credentials_should_be_requested_for_an_application',
+    'production_credentials_should_be_requested_viewed_and_not_offered_again_for_an_application',
     { tag: '@a11y' },
     async ({ page, axeUtils }) => {
       await createTestApplication(page);
@@ -217,6 +217,24 @@ test.describe('Signed in', () => {
       await page.getByRole('button', { name: 'Accept and submit' }).click();
 
       await expect(page.locator('.govuk-panel__title')).toHaveText('Request submitted');
+      const reference = (await page.locator('#confirmation-reference').innerText()).trim();
+      expect(reference).toMatch(/^AMP-[A-HJ-NP-Z2-9]{8}$/);
+      await axeUtils.audit();
+
+      await page.getByRole('link', { name: 'View your request' }).click();
+      await expect(page.locator('h1')).toHaveText(reference);
+      await expect(page.locator('#request-status')).toHaveText('Submitted');
+      const answers = page.locator('.govuk-summary-list');
+      await expect(answers).toContainText(appName);
+      await expect(answers).toContainText('Web Functional Test Ltd');
+      await axeUtils.audit();
+
+      await page.goto('/account/applications');
+      await page.getByRole('link', { name: appName }).click();
+      await expect(page.locator('#production-request')).toContainText(reference);
+
+      await page.goto('/account/production-credentials');
+      await expect(page.getByRole('radio', { name: appName })).toHaveCount(0);
     }
   );
 
