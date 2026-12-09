@@ -101,4 +101,21 @@ test.describe('API catalogue', () => {
     expect(response?.status()).toBe(404);
     await expect(page.locator('h1')).toHaveText('Page not found');
   });
+
+  test('every_listed_api_should_ask_for_a_subscription_key_on_the_gateway', async ({ apiCataloguePage }) => {
+    const gateway = config.apiGatewayHost;
+    test.skip(!gateway, 'No APIM gateway in this environment');
+    await apiCataloguePage.goto();
+
+    const hrefs = await apiCataloguePage.page
+      .locator('#main-content a.govuk-link[href^="/api-catalogue/"]')
+      .evaluateAll(links => links.map(link => link.getAttribute('href')!));
+    expect(hrefs.length).toBeGreaterThan(0);
+
+    for (const href of hrefs) {
+      const shortCode = href.split('/').pop();
+      const response = await apiCataloguePage.page.request.get(`https://${gateway}/amp/try/${shortCode}/scenarios`);
+      expect(response.status(), shortCode).toBe(401);
+    }
+  });
 });

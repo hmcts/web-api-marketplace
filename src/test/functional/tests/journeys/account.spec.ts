@@ -52,6 +52,38 @@ async function createTestApplication(page: Page, api: string | number = 1): Prom
   await page.getByRole('button', { name: 'Create application' }).click();
 }
 
+async function openTestApplication(page: Page): Promise<void> {
+  await page.goto('/account/applications');
+  await page.getByRole('link', { name: appName, exact: true }).click();
+  await expect(page.locator('h1')).toHaveText(appName);
+}
+
+async function tokenRequestFor(page: Page, shortCode: string): Promise<{ url: string; scope: string }> {
+  const curl = (await page.locator(`#token-request-${shortCode}`).textContent()) ?? '';
+  const url = /--url\s+(\S+)/.exec(curl)?.[1];
+  const scope = /scope=(\S+)/.exec(curl)?.[1];
+  expect(url, `token URL for ${shortCode}`).toBeTruthy();
+  expect(scope, `scope for ${shortCode}`).toBeTruthy();
+  return { url: url!, scope: scope! };
+}
+
+function issuedByEntra(tokenUrl: string): boolean {
+  const host = new URL(tokenUrl).hostname;
+  return host.endsWith('login.microsoftonline.com') || host.endsWith('ciamlogin.com');
+}
+
+async function requestToken(
+  page: Page,
+  token: { url: string; scope: string },
+  clientId: string,
+  clientSecret: string
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const response = await page.request.post(token.url, {
+    form: { grant_type: 'client_credentials', client_id: clientId, client_secret: clientSecret, scope: token.scope },
+  });
+  return { status: response.status(), body: (await response.json().catch(() => ({}))) as Record<string, unknown> };
+}
+
 test.describe('Signed in', () => {
   test.describe.configure({ mode: 'serial' });
 
@@ -235,6 +267,183 @@ test.describe('Signed in', () => {
 
       await page.goto('/account/production-credentials');
       await expect(page.getByRole('radio', { name: appName })).toHaveCount(0);
+    }
+  );
+
+  test(
+    'regenerating_the_secret_should_show_a_new_one_once_that_gets_a_token_while_the_old_one_is_refused',
+    { tag: ['@a11y', '@AMP-1404'] },
+    async ({ page, axeUtils }) => {
+      // Entra can take a few minutes to accept a new secret
+      test.setTimeout(6 * 60_000);
+      await createTestApplication(page, 'slc');
+      const oldSecret = (await page.locator('#client-secret').innerText()).trim();
+      await openTestApplication(page);
+      const clientId = (await page.locator('#client-id').innerText()).trim();
+      const token = await tokenRequestFor(page, 'slc');
+
+      await page.locator('#regenerate-secret').click();
+      await expect(page.locator('h1')).toHaveText('Regenerate client secret');
+      await axeUtils.audit();
+      await page.locator('#confirm-regenerate').click();
+
+      const newSecret = (await page.locator('#client-secret').innerText()).trim();
+      expect(newSecret).not.toBe(oldSecret);
+      await axeUtils.audit();
+
+      await page.reload();
+      await expect(page.locator('#client-secret')).toHaveCount(0);
+
+      if (issuedByEntra(token.url)) {
+        await expect
+          .poll(async () => (await requestToken(page, token, clientId, newSecret)).status, {
+            timeout: 3 * 60_000,
+            intervals: [10_000],
+          })
+          .toBe(200);
+        expect((await requestToken(page, token, clientId, oldSecret)).status).toBe(401);
+      }
+    }
+  );
+
+  test(
+    'adding_and_then_removing_an_api_on_an_existing_application_should_say_what_changed',
+    { tag: ['@a11y', '@AMP-1492'] },
+    async ({ page, axeUtils }) => {
+      await createTestApplication(page, 'slc');
+      await openTestApplication(page);
+
+      await page.locator('#change-apis').click();
+      await expect(page.locator('h1')).toHaveText('Add or remove APIs');
+      await axeUtils.audit();
+      const apis = page.locator('input[name="apis"]');
+      const other = apis.and(page.locator(':not([value="slc"])')).first();
+      const added = (await other.getAttribute('value'))!;
+      await other.check();
+      await page.locator('#save-apis').click();
+
+      await expect(page.locator('h1')).toHaveText(appName);
+      await expect(page.locator('#main-content')).toContainText('APIs updated: 1 added, 0 removed');
+      await page.locator(`#application-apis a[href$="/apis/${added}"]`).click();
+      await expect(page.locator('#subscription-key-unavailable')).toHaveCount(0);
+
+      await openTestApplication(page);
+      await page.locator('#change-apis').click();
+      await apis.and(page.locator(`[value="${added}"]`)).uncheck();
+      await page.locator('#save-apis').click();
+
+      await expect(page.locator('#main-content')).toContainText('APIs updated: 0 added, 1 removed');
+      await expect(page.locator(`#application-apis a[href$="/apis/${added}"]`)).toHaveCount(0);
+      await expect(page.locator('#application-apis a[href$="/apis/slc"]')).toBeVisible();
+    }
+  );
+
+  test(
+    'every_api_should_answer_try_it_now_with_the_applications_key_and_token',
+    { tag: '@AMP-1494' },
+    async ({ page }) => {
+      // Entra can take a few minutes to accept a new application
+      test.setTimeout(8 * 60_000);
+      const gateway = config.apiGatewayHost;
+      test.skip(!gateway || !(await gatewayResolves(gateway)), 'Try It Now needs a real APIM gateway');
+
+      await page.goto('/api-catalogue');
+      await createTestApplication(
+        page,
+        await page.locator('#main-content a.govuk-link[href^="/api-catalogue/"]').count()
+      );
+      const secret = (await page.locator('#client-secret').innerText()).trim();
+      await openTestApplication(page);
+      const clientId = (await page.locator('#client-id').innerText()).trim();
+      const shortCodes = await page
+        .locator('#application-apis a[href*="/apis/"]')
+        .evaluateAll(links => links.map(link => link.getAttribute('href')!.split('/').pop()!));
+      expect(shortCodes.length).toBeGreaterThan(0);
+
+      for (const shortCode of shortCodes) {
+        await test.step(shortCode, async () => {
+          await openTestApplication(page);
+          const token = await tokenRequestFor(page, shortCode);
+          await page.locator(`#application-apis a[href$="/apis/${shortCode}"]`).click();
+          await page.locator('#show-subscription-key summary').click();
+          const key = (await page.locator('#subscription-key').innerText()).trim();
+
+          const getScenarios = () =>
+            page.request.get(`https://${gateway}/amp/try/${shortCode}/scenarios`, {
+              headers: { 'Ocp-Apim-Subscription-Key': key },
+            });
+          // A new subscription key takes a moment to be accepted
+          await expect
+            .poll(async () => (await getScenarios()).status(), { timeout: 60_000, intervals: [10_000] })
+            .not.toBe(401);
+          const scenarios = await getScenarios();
+          expect.soft(scenarios.status(), `${shortCode} /scenarios`).toBe(200);
+          if (scenarios.status() !== 200) {
+            return;
+          }
+          const scenario = ((await scenarios.json()).scenarios as { request: string; status: number }[]).find(
+            s => s.status === 200 && s.request.startsWith('GET ')
+          );
+          expect(scenario, `${shortCode} has a recorded GET that answers 200`).toBeTruthy();
+          const url = `https://${gateway}/amp/try${scenario!.request.replace(/^GET /, '')}`;
+
+          let accessToken = '';
+          await expect
+            .poll(
+              async () => {
+                const response = await requestToken(page, token, clientId, secret);
+                accessToken = String(response.body.access_token ?? '');
+                return response.status;
+              },
+              { timeout: 3 * 60_000, intervals: [10_000] }
+            )
+            .toBe(200);
+
+          await expect.soft
+            .poll(
+              async () =>
+                (
+                  await page.request.get(url, {
+                    headers: { 'Ocp-Apim-Subscription-Key': key, Authorization: `Bearer ${accessToken}` },
+                  })
+                ).status(),
+              { message: scenario!.request, timeout: 2 * 60_000, intervals: [15_000] }
+            )
+            .toBe(200);
+        });
+      }
+    }
+  );
+
+  test(
+    'a_production_request_answer_should_allow_2000_characters_and_refuse_2001',
+    { tag: ['@a11y', '@AMP-1332'] },
+    async ({ page, axeUtils }) => {
+      await createTestApplication(page);
+
+      await page.goto('/account/production-credentials');
+      await page.getByRole('radio', { name: appName }).check();
+      await page.getByRole('radio', { name: 'Other external organisation' }).check();
+      await page.getByLabel('Team name (and organisation if external to HMCTS?)').fill('Web Functional Test Ltd');
+      const goLive = new Date();
+      goLive.setFullYear(goLive.getFullYear() + 1);
+      await page.getByLabel('Day').fill(String(goLive.getDate()));
+      await page.getByLabel('Month').fill(String(goLive.getMonth() + 1));
+      await page.getByLabel('Year').fill(String(goLive.getFullYear()));
+      await page.locator('input[name="call-volume"]').first().check();
+      await page.locator('textarea[name="data-request"]').fill('a'.repeat(2001));
+      await page.getByLabel('Me/my immediate team only').check();
+      await page.getByRole('radio', { name: 'No', exact: true }).check();
+      await page.getByRole('button', { name: 'Continue' }).click();
+
+      await expect(page.locator('.govuk-error-summary')).toContainText(
+        'Your description must be 2000 characters or fewer'
+      );
+      await axeUtils.audit();
+
+      await page.locator('textarea[name="data-request"]').fill('a'.repeat(2000));
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await expect(page.locator('h1')).toHaveText('Check your answers before submitting');
     }
   );
 
