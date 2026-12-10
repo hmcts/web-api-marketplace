@@ -272,7 +272,7 @@ test.describe('Signed in', () => {
 
   test(
     'regenerating_the_secret_should_show_a_new_one_once_that_gets_a_token_while_the_old_one_is_refused',
-    { tag: ['@a11y', '@AMP-1404'] },
+    { tag: '@a11y' },
     async ({ page, axeUtils }) => {
       // Entra can take a few minutes to accept a new secret
       test.setTimeout(6 * 60_000);
@@ -308,7 +308,7 @@ test.describe('Signed in', () => {
 
   test(
     'adding_and_then_removing_an_api_on_an_existing_application_should_say_what_changed',
-    { tag: ['@a11y', '@AMP-1492'] },
+    { tag: '@a11y' },
     async ({ page, axeUtils }) => {
       await createTestApplication(page, 'slc');
       await openTestApplication(page);
@@ -338,86 +338,82 @@ test.describe('Signed in', () => {
     }
   );
 
-  test(
-    'every_api_should_answer_try_it_now_with_the_applications_key_and_token',
-    { tag: '@AMP-1494' },
-    async ({ page }) => {
-      // Entra can take a few minutes to accept a new application
-      test.setTimeout(8 * 60_000);
-      const gateway = config.apiGatewayHost;
-      test.skip(!gateway || !(await gatewayResolves(gateway)), 'Try It Now needs a real APIM gateway');
+  test('every_api_should_answer_try_it_now_with_the_applications_key_and_token', async ({ page }) => {
+    // Entra can take a few minutes to accept a new application
+    test.setTimeout(8 * 60_000);
+    const gateway = config.apiGatewayHost;
+    test.skip(!gateway || !(await gatewayResolves(gateway)), 'Try It Now needs a real APIM gateway');
 
-      await page.goto('/api-catalogue');
-      await createTestApplication(
-        page,
-        await page.locator('#main-content a.govuk-link[href^="/api-catalogue/"]').count()
-      );
-      const secret = (await page.locator('#client-secret').innerText()).trim();
-      await openTestApplication(page);
-      const clientId = (await page.locator('#client-id').innerText()).trim();
-      const shortCodes = await page
-        .locator('#application-apis a[href*="/apis/"]')
-        .evaluateAll(links => links.map(link => link.getAttribute('href')!.split('/').pop()!));
-      expect(shortCodes.length).toBeGreaterThan(0);
+    await page.goto('/api-catalogue');
+    await createTestApplication(
+      page,
+      await page.locator('#main-content a.govuk-link[href^="/api-catalogue/"]').count()
+    );
+    const secret = (await page.locator('#client-secret').innerText()).trim();
+    await openTestApplication(page);
+    const clientId = (await page.locator('#client-id').innerText()).trim();
+    const shortCodes = await page
+      .locator('#application-apis a[href*="/apis/"]')
+      .evaluateAll(links => links.map(link => link.getAttribute('href')!.split('/').pop()!));
+    expect(shortCodes.length).toBeGreaterThan(0);
 
-      for (const shortCode of shortCodes) {
-        await test.step(shortCode, async () => {
-          await openTestApplication(page);
-          const token = await tokenRequestFor(page, shortCode);
-          await page.locator(`#application-apis a[href$="/apis/${shortCode}"]`).click();
-          await page.locator('#show-subscription-key summary').click();
-          const key = (await page.locator('#subscription-key').innerText()).trim();
+    for (const shortCode of shortCodes) {
+      await test.step(shortCode, async () => {
+        await openTestApplication(page);
+        const token = await tokenRequestFor(page, shortCode);
+        await page.locator(`#application-apis a[href$="/apis/${shortCode}"]`).click();
+        await page.locator('#show-subscription-key summary').click();
+        const key = (await page.locator('#subscription-key').innerText()).trim();
 
-          const getScenarios = () =>
-            page.request.get(`https://${gateway}/amp/try/${shortCode}/scenarios`, {
-              headers: { 'Ocp-Apim-Subscription-Key': key },
-            });
-          // A new subscription key takes a moment to be accepted
-          await expect
-            .poll(async () => (await getScenarios()).status(), { timeout: 60_000, intervals: [10_000] })
-            .not.toBe(401);
-          const scenarios = await getScenarios();
-          expect.soft(scenarios.status(), `${shortCode} /scenarios`).toBe(200);
-          if (scenarios.status() !== 200) {
-            return;
-          }
-          const scenario = ((await scenarios.json()).scenarios as { request: string; status: number }[]).find(
-            s => s.status === 200 && s.request.startsWith('GET ')
-          );
-          expect(scenario, `${shortCode} has a recorded GET that answers 200`).toBeTruthy();
-          const url = `https://${gateway}/amp/try${scenario!.request.replace(/^GET /, '')}`;
+        const getScenarios = () =>
+          page.request.get(`https://${gateway}/amp/try/${shortCode}/scenarios`, {
+            headers: { 'Ocp-Apim-Subscription-Key': key },
+          });
+        // A new subscription key takes a moment to be accepted
+        await expect
+          .poll(async () => (await getScenarios()).status(), { timeout: 60_000, intervals: [10_000] })
+          .not.toBe(401);
+        const scenarios = await getScenarios();
+        expect.soft(scenarios.status(), `${shortCode} /scenarios`).toBe(200);
+        if (scenarios.status() !== 200) {
+          return;
+        }
+        const scenario = ((await scenarios.json()).scenarios as { request: string; status: number }[]).find(
+          s => s.status === 200 && s.request.startsWith('GET ')
+        );
+        expect(scenario, `${shortCode} has a recorded GET that answers 200`).toBeTruthy();
+        const url = `https://${gateway}/amp/try${scenario!.request.replace(/^GET /, '')}`;
 
-          let accessToken = '';
-          await expect
-            .poll(
-              async () => {
-                const response = await requestToken(page, token, clientId, secret);
-                accessToken = String(response.body.access_token ?? '');
-                return response.status;
-              },
-              { timeout: 3 * 60_000, intervals: [10_000] }
-            )
-            .toBe(200);
+        let accessToken = '';
+        await expect
+          .poll(
+            async () => {
+              const response = await requestToken(page, token, clientId, secret);
+              accessToken = String(response.body.access_token ?? '');
+              return response.status;
+            },
+            { timeout: 3 * 60_000, intervals: [10_000] }
+          )
+          .toBe(200);
 
-          await expect.soft
-            .poll(
-              async () =>
-                (
-                  await page.request.get(url, {
-                    headers: { 'Ocp-Apim-Subscription-Key': key, Authorization: `Bearer ${accessToken}` },
-                  })
-                ).status(),
-              { message: scenario!.request, timeout: 2 * 60_000, intervals: [15_000] }
-            )
-            .toBe(200);
-        });
-      }
+        await expect.soft
+          .poll(
+            async () =>
+              (
+                await page.request.get(url, {
+                  headers: { 'Ocp-Apim-Subscription-Key': key, Authorization: `Bearer ${accessToken}` },
+                })
+              ).status(),
+            { message: scenario!.request, timeout: 2 * 60_000, intervals: [15_000] }
+          )
+          .toBe(200);
+      });
     }
-  );
+  });
 
   test(
     'a_production_request_answer_should_allow_2000_characters_and_refuse_2001',
-    { tag: ['@a11y', '@AMP-1332'] },
+    { tag: '@a11y' },
     async ({ page, axeUtils }) => {
       await createTestApplication(page);
 

@@ -1,3 +1,5 @@
+import { lookup } from 'node:dns/promises';
+
 import { expect, test } from '../../fixtures';
 import { config } from '../../utils/config.utils';
 
@@ -104,7 +106,13 @@ test.describe('API catalogue', () => {
 
   test('every_listed_api_should_ask_for_a_subscription_key_on_the_gateway', async ({ apiCataloguePage }) => {
     const gateway = config.apiGatewayHost;
-    test.skip(!gateway, 'No APIM gateway in this environment');
+    const resolves = gateway
+      ? await lookup(gateway).then(
+          () => true,
+          () => false
+        )
+      : false;
+    test.skip(!resolves, 'No APIM gateway reachable from this runner');
     await apiCataloguePage.goto();
 
     const hrefs = await apiCataloguePage.page
