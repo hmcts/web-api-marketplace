@@ -170,38 +170,36 @@ test.describe('Signed in', () => {
     }
   );
 
-  test(
-    'access_to_an_application_with_two_apis_should_finish_being_set_up_however_often_access_is_checked',
-    { tag: '@AMP-1491' },
-    async ({ page }) => {
-      // Entra can take a couple of minutes to accept the role grants for a new application
-      test.setTimeout(5 * 60_000);
-      await createTestApplication(page, 2);
-      await page.goto('/account/applications');
-      await page.getByRole('link', { name: appName }).click();
+  test('access_to_an_application_with_two_apis_should_finish_being_set_up_however_often_access_is_checked', async ({
+    page,
+  }) => {
+    // Entra can take a couple of minutes to accept the role grants for a new application
+    test.setTimeout(5 * 60_000);
+    await createTestApplication(page, 2);
+    await page.goto('/account/applications');
+    await page.getByRole('link', { name: appName }).click();
 
-      await expect
-        .poll(
-          async () => {
-            if ((await page.locator('#access-granted').count()) > 0) {
-              return true;
-            }
-            // The page's own retries remove the button once access is set up; a reload then shows it.
-            const checkAccess = page.locator('#check-access');
-            if (await checkAccess.isVisible()) {
-              await checkAccess.click();
-            } else {
-              await page.reload();
-            }
-            await page.waitForLoadState();
-            return (await page.locator('#access-granted').count()) > 0;
-          },
-          { timeout: 4 * 60_000, intervals: [15_000] }
-        )
-        .toBe(true);
-      await expect(page.locator('#access-granted')).toHaveText('Set up');
-    }
-  );
+    await expect
+      .poll(
+        async () => {
+          if ((await page.locator('#access-granted').count()) > 0) {
+            return true;
+          }
+          // The page's own retries remove the button once access is set up; a reload then shows it.
+          const checkAccess = page.locator('#check-access');
+          if (await checkAccess.isVisible()) {
+            await checkAccess.click();
+          } else {
+            await page.reload();
+          }
+          await page.waitForLoadState();
+          return (await page.locator('#access-granted').count()) > 0;
+        },
+        { timeout: 4 * 60_000, intervals: [15_000] }
+      )
+      .toBe(true);
+    await expect(page.locator('#access-granted')).toHaveText('Set up');
+  });
 
   test('a_name_that_is_too_short_should_show_an_error', { tag: '@a11y' }, async ({ page, axeUtils }) => {
     await page.goto('/account/applications/new/details');
