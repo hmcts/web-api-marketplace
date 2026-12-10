@@ -5,12 +5,7 @@ import { CatalogueApi, getCatalogueApi, getCatalogueApis, paragraphsOf } from '.
 
 const ALPHABET = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 
-/**
- * The API catalogue, read from the marketplace backend.
- *
- * The search is an ordinary GET form rather than filtering in the browser, so the catalogue
- * works with JavaScript unavailable and a search can be bookmarked or shared.
- */
+// Search is a GET form so it works without JavaScript and can be bookmarked.
 @route('/api-catalogue')
 export default class ApiCatalogueController {
   @GET()
@@ -23,21 +18,15 @@ export default class ApiCatalogueController {
     res.render('api-catalogue/index', {
       query,
       results,
-      // Browsing, not searching: the list under a heading per letter, and a row of all 26
-      // letters above it. Every letter is shown so the row does not reflow as APIs are
-      // added, but only letters with APIs under them are links.
       groups,
+      // Every letter is shown so the row does not reflow as APIs are added.
       letters: ALPHABET.map(letter => ({ letter, present: groups.some(group => group.letter === letter) })),
-      // An empty catalogue with no search means it could not be read, not that nothing is
-      // published — say so rather than show an empty catalogue as if it were true.
+      // An empty catalogue means the backend could not be read, not that nothing is published.
       unavailable: apis.length === 0,
     });
   }
 
-  /**
-   * Hands on to the next route for a short code the catalogue does not list, rather than
-   * answering 404 itself, so the app's own not found page answers.
-   */
+  // Unknown short codes fall through so the app's own not found page answers.
   @route('/:shortCode')
   @GET()
   public async detail(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -64,13 +53,11 @@ function matches(api: CatalogueApi, query: string): boolean {
   );
 }
 
-/** A to Z in order, then "#". */
 function letterOrder(letter: string): number {
   const index = ALPHABET.indexOf(letter);
   return index === -1 ? ALPHABET.length : index;
 }
 
-/** The APIs under the first letter of their title; anything not A to Z goes under "#", last. */
 function byLetter(apis: CatalogueApi[]): { letter: string; apis: CatalogueApi[] }[] {
   const groups = new Map<string, CatalogueApi[]>();
 

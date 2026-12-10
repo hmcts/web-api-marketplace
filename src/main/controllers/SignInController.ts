@@ -10,16 +10,6 @@ import { authorizeUrl, isEntraPrompt, newPkce } from '../services/Entra';
 
 const logger = Logger.getLogger('sign-in');
 
-/**
- * Starts a sign in by sending the browser to Microsoft Entra, which shows the sign-in,
- * create-account and forgotten-password pages. Entra sends the browser back to
- * /auth/callback (AuthCallbackController) when it is done.
- *
- * `?prompt=create` opens Entra on its create-account form, for the "Create a developer
- * account" links.
- *
- * With sign in switched off (ENTRA_ENABLED=false) it says sign in is unavailable instead.
- */
 @route('/sign-in')
 export default class SignInController {
   @GET()
@@ -33,10 +23,9 @@ export default class SignInController {
       return;
     }
 
-    // The CSRF defence for the round trip. Anyone can send a browser to /auth/callback,
-    // so the session is what proves this browser is the one that started this sign in.
+    // CSRF defence: the session proves this browser started the sign in the callback finishes.
     const state = crypto.randomBytes(16).toString('hex');
-    // Entra copies the nonce into the ID token, which ties that token to this sign in.
+    // Entra copies the nonce into the ID token, tying the token to this sign in.
     const nonce = crypto.randomBytes(16).toString('hex');
     const pkce = newPkce();
     const prompt = isEntraPrompt(req.query.prompt) ? req.query.prompt : undefined;
@@ -47,14 +36,13 @@ export default class SignInController {
   }
 }
 
-/** Enough of a random value to follow it through the log, not enough to replay it. */
+// Enough to follow through the log, not enough to replay.
 export function short(value: string): string {
   return `${value.slice(0, 8)}...`;
 }
 
 export type SignInProblem = 'cancelled' | 'expired' | 'unavailable' | 'rejected';
 
-/** The sign-in page, saying why the user is not signed in (see views/sign-in.njk). */
 export function signInProblem(req: AppRequest, res: Response, status: number, problem: SignInProblem): void {
   const content = req.i18n?.getDataByLanguage(req.lng)?.signIn as Record<string, unknown> | undefined;
   res.status(status).render('sign-in', { ...content, problem });
