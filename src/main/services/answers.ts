@@ -1,4 +1,3 @@
-/** An option offered by a radio, checkbox or select. */
 export interface Choice {
   value: string;
   text: string;
@@ -15,22 +14,13 @@ export interface SummaryRow {
   value: string;
 }
 
-/**
- * Reads one text answer out of a posted body.
- *
- * Only strings count. A JSON body can carry an object or an array under any field name,
- * and String()-ing one would produce "[object Object]" and sail through validation as a
- * perfectly good answer.
- */
+// Only strings count: String() on an object gives "[object Object]", which passes validation.
 export function toAnswerText(body: Record<string, unknown> | undefined, name: string): string {
   const value = body?.[name];
   return typeof value === 'string' ? value.trim() : '';
 }
 
-/**
- * Reads a checkbox group. Browsers post a single string when one box is ticked and an
- * array when several are; anything that is not a string was not an option we offered.
- */
+// Browsers post a string for one ticked box and an array for several.
 export function toAnswerList(value: unknown): string[] {
   if (Array.isArray(value)) {
     return value.filter((item): item is string => typeof item === 'string');
@@ -38,11 +28,7 @@ export function toAnswerList(value: unknown): string[] {
   return typeof value === 'string' && value !== '' ? [value] : [];
 }
 
-/**
- * Deliberately not a regular expression: the obvious one backtracks, and no pattern
- * decides whether an address is real anyway. This rejects the shapes a person could only
- * have typed by mistake, and delivery decides the rest.
- */
+// Not a regex: the obvious one backtracks, and delivery decides whether an address is real.
 export function looksLikeAnEmailAddress(value: string): boolean {
   const parts = value.split('@');
 
