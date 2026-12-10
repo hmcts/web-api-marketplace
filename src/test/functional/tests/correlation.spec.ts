@@ -24,7 +24,9 @@ test.describe('Correlation ID', () => {
   });
 
   test('an_unsafe_correlation_id_should_be_replaced', async ({ request }) => {
-    const response = await request.get('/health/liveness', { headers: { 'X-Correlation-Id': 'not safe! 0123456789ABCDEF0123456789' } });
+    const response = await request.get('/health/liveness', {
+      headers: { 'X-Correlation-Id': 'not safe! 0123456789ABCDEF0123456789' },
+    });
 
     expect(response.headers()[CORRELATION_ID]).toMatch(UUID);
   });
