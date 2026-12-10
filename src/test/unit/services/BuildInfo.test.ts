@@ -65,7 +65,7 @@ describe('BuildInfo', () => {
   });
 });
 
-/** Both reads are cached for the life of the module, so each test needs its own copy of it. */
+// Both reads are cached for the life of the module, so each test needs its own copy of it.
 function load() {
   jest.resetModules();
 

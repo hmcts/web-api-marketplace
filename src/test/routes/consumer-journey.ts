@@ -14,11 +14,6 @@ const SLC = {
   catalogueName: 'api-cp-crime-schedulingandlisting-courtschedule',
 };
 
-/**
- * The consumer onboarding journey end to end, through the real app: create an account,
- * sign in, create an application, manage its
- * APIs and credentials, ask for production credentials, and tidy up.
- */
 describe('Consumer onboarding journey', () => {
   beforeEach(() => {
     useDataStore(new MemoryStore());
@@ -139,8 +134,7 @@ describe('Consumer onboarding journey', () => {
       await agent.get('/account/applications/new/check-answers').expect(res => {
         expect(res.text).to.contain('Case tracker');
         expect(res.text).to.contain('CP Crime Hearing API, Defendant Details');
-        // Creating takes seconds in Entra and APIM: the button cannot be pressed twice, and the
-        // message it reveals is empty until JavaScript fills it in.
+        // Creating takes seconds, so the button blocks a second press and the status starts hidden.
         expect(res.text).to.match(/data-prevent-double-click="true"[^>]*id="create-application"/);
         expect(res.text).to.match(/id="create-status"[^>]*hidden/);
         expect(res.text).to.contain('id="create-status-dots" aria-hidden="true"');
@@ -153,7 +147,6 @@ describe('Consumer onboarding journey', () => {
       expect(created.text).to.contain('Application created');
       expect(created.text).to.contain('You will not be able to see it again');
       expect(secret).to.match(/^.{3}8Q~.{34}$/);
-      // The Publisher ID and subscription keys are on the application's page, not here.
       expect(created.text).to.not.contain('Publisher ID');
       expect(created.text).to.not.contain('Subscription key');
       expect(created.text).to.contain('These credentials will not work yet');
@@ -171,7 +164,6 @@ describe('Consumer onboarding journey', () => {
       await agent.get(`/account/applications/${id}`).expect(res => {
         expect(res.text).to.contain(`${secret.slice(0, 3)}****`);
         expect(res.text).to.not.contain(secret);
-        // Each API has its own instructions, with its own Publisher ID.
         expect(res.text).to.contain(
           `id="publisher-id-${CATALOGUE[0].shortCode}">11111111-1111-1111-1111-111111111111<`
         );
@@ -304,7 +296,6 @@ describe('Consumer onboarding journey', () => {
         );
         expect(slcPanel).to.contain(`https://login.microsoftonline.com/${STUB_TENANT_ID}/oauth2/v2.0/token`);
         expect(slcPanel).to.contain('client_secret=&lt;client_secret&gt;');
-        // Each panel has its own Publisher ID at the top, before its token request, and not the other's.
         expect(slcPanel).to.match(
           new RegExp(
             `id="publisher-id-${SLC.shortCode}">33333333-3333-3333-3333-333333333333<[\\s\\S]*id="token-request-`
@@ -314,8 +305,6 @@ describe('Consumer onboarding journey', () => {
         expect(slcPanel).to.not.contain('11111111-1111-1111-1111-111111111111');
         expect(hearingPanel).to.contain('scope=11111111-1111-1111-1111-111111111111/.default');
         expect(hearingPanel).to.not.contain('33333333-3333-3333-3333-333333333333');
-        // Each panel shows the token request alone and sends the consumer to that API's own page
-        // in the developer portal.
         expect(slcPanel).to.contain(`href="${stubPortalUrl(SLC.shortCode)}"`);
         expect(hearingPanel).to.contain(`href="${stubPortalUrl(CATALOGUE[0].shortCode)}"`);
         expect(res.text).to.not.contain('hmcts.github.io');
@@ -516,8 +505,7 @@ describe('Consumer onboarding journey', () => {
       const reference = /id="confirmation-reference">(AMP-[A-Z2-9]{8})</.exec(confirmation.text)?.[1] as string;
       expect(reference).to.be.a('string');
 
-      // The triage answers are read back from the backend rather than the session, so this is
-      // what catches a field the submission names differently from the one the backend stores.
+      // Read back from the backend, not the session, to catch a field named differently in each.
       await agent.get(`/account/production-credentials/${reference}`).expect(res => {
         expect(res.text).to.contain(reference);
         expect(res.text).to.contain('Submitted');

@@ -141,10 +141,7 @@ export interface StubMarketplace {
 
 type Json = (status: number, body?: unknown) => void;
 
-/**
- * service-api-marketplace's /applications and /apim/subscription-keys in memory, with the rules
- * and status codes the real ones answer with. `knownUsers` are the ids /session gave each object id.
- */
+/** `knownUsers` are the ids /session gave each object id. */
 export function stubMarketplace(knownUsers: () => Map<string, number>): {
   state: StubMarketplace;
   handle: (method: string, path: string, requestingUserId: string | undefined, body: string, json: Json) => boolean;
@@ -239,8 +236,7 @@ export function stubMarketplace(knownUsers: () => Map<string, number>): {
     } else if (!text('dataRequest') || text('dataRequest').length > ANSWER_MAX_LENGTH) {
       json(400, { error: 'Describe the data request, how you plan to use it and why you need it.' });
     } else if (text('proposedOutputs').length > ANSWER_MAX_LENGTH) {
-      // The form no longer asks this, and the backend no longer requires it. Requests made
-      // before it was dropped still carry an answer, which is why the length still matters.
+      // No longer asked, but older requests still carry an answer, so its length still matters.
       json(400, { error: 'Proposed outputs must be 2000 characters or fewer.' });
     } else if (!TRIAGE_ORGANISATION_TYPES.includes(text('organisationType'))) {
       json(400, { error: 'Organisation type must be hmcts, moj, other-government or external.' });

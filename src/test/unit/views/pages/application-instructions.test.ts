@@ -18,7 +18,6 @@ const rcc = {
     'https://amp-portal.sandbox.api.hmcts.net/api-details#api=common-platform-api-refdata-court-hearing-court-houses',
 };
 
-/** The text of the code block with this id. */
 const block = (html: string, id: string) => new RegExp(`id="${id}"><code>([\\s\\S]*?)</code>`).exec(html)?.[1] ?? '';
 
 describe('Application instructions', () => {

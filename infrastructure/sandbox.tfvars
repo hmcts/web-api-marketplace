@@ -1,3 +1,2 @@
-# Matches service-api-marketplace's sandbox override: the resource group is
-# amp-marketplace-sandbox but the vault abbreviates to -sbox.
+# The sandbox vault name abbreviates to -sbox, unlike its resource group.
 vault_name = "amp-marketplace-sbox"

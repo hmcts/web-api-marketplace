@@ -4,14 +4,12 @@ import { mockResponse } from '../mocks/mockResponse';
 
 const SIGNED_IN_USER = { id: 7, email: 'joe@example.com', name: 'Joe Bloggs' };
 
-/** A request carrying a signed-in session, which both form journeys require. */
 export const signedIn = (body: Record<string, unknown> = {}): AppRequest => {
   const req = mockRequest({}, { user: SIGNED_IN_USER as never });
   req.body = body;
   return req;
 };
 
-/** A request with no session, to prove the guard turns it away. */
 export const signedOut = (body: Record<string, unknown> = {}): AppRequest => {
   const req = mockRequest({});
   req.body = body;
@@ -24,14 +22,6 @@ interface GuardedController {
   submit(req: AppRequest, res: never): Promise<void>;
 }
 
-/**
- * The guard every form journey shares: a signed-out visitor is turned away from the form,
- * from submitting it, and from submitting checked answers.
- *
- * Written once because both journeys assert exactly this, and two copies of it tripped
- * Sonar's duplication threshold. A third journey inherits the same guarantees by calling
- * this rather than by copying a block.
- */
 export function describeSignInGuard(create: () => GuardedController, completeBody: Record<string, unknown>): void {
   test('a_signed_out_visitor_should_be_redirected_away_from_the_form', () => {
     const res = mockResponse();

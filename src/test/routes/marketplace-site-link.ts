@@ -4,15 +4,7 @@ import request from 'supertest';
 
 import { app } from '../../main/app';
 
-/**
- * The service name links to the marketplace's front door. Since AMP-1247 that is this
- * service's own home page; it was the GitHub Pages site before. The GOV.UK crown is left
- * alone.
- *
- * The address is configuration, not a literal in the template: the site was served from
- * /v2/ and has since moved to the root of the same host, so the next move is a
- * MARKETPLACE_SITE_URL change on the deployment rather than a code change and a release.
- */
+// The address is configuration, so moving the site needs no code change or release.
 describe('The link back to the marketplace site', () => {
   const configured = config.get<string>('marketplaceSite.url');
 
@@ -42,8 +34,6 @@ describe('The link back to the marketplace site', () => {
   });
 
   test('the_configured_site_should_default_to_this_service_now_the_pages_have_moved_here', () => {
-    // AMP-1247 migrated the GitHub Pages content into this service, so the front door is
-    // here. Linking out to hmcts.github.io would take users to the copy being retired.
     expect(configured).to.equal('/');
   });
 

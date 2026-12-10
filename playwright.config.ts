@@ -168,12 +168,10 @@ function resolveProjects() {
     name: 'setup',
     testMatch: /global\.setup\.ts/,
   };
-  // edge runs everything
   const edgeProject = {
     ...ProjectsConfig.edge,
     dependencies: ['setup'],
   };
-  // standard projects run everything except performance tests
   const standardProjects = [
     ProjectsConfig.chrome,
     ProjectsConfig.firefox,
