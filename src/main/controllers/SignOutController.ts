@@ -7,14 +7,7 @@ import { logoutUrl } from '../services/Entra';
 
 const logger = Logger.getLogger('sign-out');
 
-/**
- * POST rather than GET: signing out changes state, and a GET would let any page — or a
- * link prefetcher — sign the user out by linking to it.
- *
- * Ends Entra's session as well as ours. Otherwise the next "Sign in" would go straight
- * through as the same person without asking — on a shared computer, as whoever used it
- * last. Entra then sends the browser back to the home page.
- */
+// POST so no link or prefetcher can sign out; ends Entra's session too, for shared computers.
 @route('/sign-out')
 export default class SignOutController {
   @POST()

@@ -9,7 +9,7 @@ import { authHeaders } from './BackendAuth';
 import { SignedInUser } from './SignIn';
 import { FieldError } from './answers';
 
-/** Which subscriptions belong to an application, and whether its role is granted, are not held by the backend yet. */
+// The backend does not yet hold an application's subscriptions or whether its role is granted.
 
 const logger = Logger.getLogger('applications');
 
@@ -29,7 +29,6 @@ export interface ApiSubscription {
 export interface Application {
   id: string;
   clientId: string;
-  /** The Entra tenant it is registered in, for its token endpoint. Empty from a backend that sends none. */
   tenantId: string;
   name: string;
   secretHint: string;
@@ -47,11 +46,11 @@ export interface ApplicationDraft {
 export interface Owner {
   oid: string;
   userReference: string;
-  /** The ID token this session signed in with, for the API to verify the caller itself. */
+  // The session's ID token, so the API can verify the caller itself.
   token?: string;
 }
 
-/** Sessions started before the backend returned userReference carry only the id it is formatted from. */
+// Older sessions lack userReference, so it is formatted from the id.
 export function ownerOf(user: SignedInUser, token?: string): Owner {
   return {
     oid: user.oid ?? '',
@@ -214,11 +213,7 @@ export type AccessResult = { state: 'granted' } | { state: 'pending' } | { state
 
 const RETRYABLE = [404, 502];
 
-/**
- * One attempt. A service principal seconds old is not assignable yet: the backend answers 404
- * while it looks for the principal and 502 once Graph refuses the assignment, and both come
- * good on their own. 500 does not - it means a permission is missing.
- */
+// A new service principal gives 404 then 502 until assignable; 500 means a missing permission.
 export async function grantAccess(owner: Owner, application: Application): Promise<AccessResult> {
   if (application.accessGranted) {
     return { state: 'granted' };
@@ -309,13 +304,10 @@ export async function regenerateSecret(owner: Owner, application: Application): 
   return { clientSecret: regenerated.clientSecret ?? '', secretExpiresAt: regenerated.secretExpiresAt ?? '' };
 }
 
-/** Removing the keys and the Entra registration can take longer than other calls. */
+// Removing the keys and the Entra registration can take longer than other calls.
 const DELETE_TIMEOUT_MS = 30000;
 
-/**
- * Its subscriptions first: once the registration has gone nothing would lead back to them.
- * An application that is already gone counts as deleted, so a repeated request ends the same way.
- */
+// Subscriptions first: once the registration is gone nothing leads back to them.
 export async function deleteApplication(owner: Owner, application: Application): Promise<void> {
   for (const subscription of application.apis) {
     await revoke(owner, subscription.subscriptionName);

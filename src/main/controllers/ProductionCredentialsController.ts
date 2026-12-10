@@ -28,20 +28,11 @@ import { FieldError, SummaryRow, toAnswerList, toAnswerText } from '../services/
 
 const logger = Logger.getLogger('production-credentials');
 
-/** The two questions about the data being requested and what comes out of using it. */
 export const DATA_ANSWER_MAX_LENGTH = 2000;
 
 type Answers = Record<string, string | string[]>;
 
-/**
- * "Request production credentials": the form, check your answers, a confirmation, and a
- * page to follow the request afterwards.
- *
- * Production credentials are not issued from here. The request is reviewed and the
- * client ID, secret, subscription keys and publisher IDs are created by hand — the offline
- * process agreed for production — so the outcome is a reference and a status, not
- * credentials.
- */
+// Production credentials are issued offline, so a request yields a reference and status only.
 @route('/account/production-credentials')
 export default class ProductionCredentialsController {
   @GET()
@@ -301,7 +292,7 @@ export default class ProductionCredentialsController {
       return undefined;
     }
     const date = new Date(Date.UTC(year, month - 1, day));
-    // Rejects 31 February and the like, which Date would otherwise roll into March.
+    // Rejects 31 February and the like, which Date would roll into March.
     return date.getUTCDate() === day && date.getUTCMonth() === month - 1 ? date : undefined;
   }
 
@@ -314,7 +305,6 @@ export default class ProductionCredentialsController {
     }
   }
 
-  /** The applications that already have a request, by client id. */
   private async alreadyRequested(user: SignedInUser, token?: string): Promise<Set<string>> {
     try {
       const requests = await listProductionRequests(ownerOf(user, token));
@@ -380,8 +370,6 @@ export default class ProductionCredentialsController {
     const text = (name: string) => (typeof answers[name] === 'string' ? (answers[name] as string) : '');
     const goLive = this.goLiveDate(answers) as Date;
 
-    // The two explanations are left out when empty rather than sent blank, so a request the
-    // backend holds carries an answer only where one was asked for.
     return {
       clientId: text('application'),
       organisation: text('organisation'),

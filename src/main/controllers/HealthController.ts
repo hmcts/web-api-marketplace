@@ -15,7 +15,7 @@ export default class HealthController {
       shutdownCheck: healthcheck.raw(() => {
         return this.shutdownCheck() ? healthcheck.down() : healthcheck.up();
       }),
-      // Only the web's own Redis: CNP readiness excludes shared components and the team's other APIs.
+      // Only our own Redis: readiness must not depend on shared components or other APIs.
       redis: healthcheck.raw(() => (redisReady() ? healthcheck.up() : healthcheck.down())),
     },
   };
