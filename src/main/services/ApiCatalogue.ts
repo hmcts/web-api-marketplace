@@ -32,10 +32,7 @@ export interface CatalogueApiDetail extends CatalogueApi {
 let cache: { apis: CatalogueApi[]; fetchedAt: number } | null = null;
 const details = new Map<string, { api?: CatalogueApiDetail; fetchedAt: number }>();
 
-/**
- * The APIs this site lists, from the marketplace backend, which reads them from API
- * Management and its own rows. Only listed APIs come back, so there is nothing to filter.
- */
+// The backend returns only listed APIs, so there is nothing to filter.
 export async function getCatalogueApis(): Promise<CatalogueApi[]> {
   if (cache && Date.now() - cache.fetchedAt < CACHE_TTL_MS) {
     return cache.apis;
@@ -56,11 +53,7 @@ export async function getCatalogueApis(): Promise<CatalogueApi[]> {
   }
 }
 
-/**
- * One API in full. Undefined for a short code the catalogue does not list, so the caller can
- * hand on to its own not found page. Anything else the backend answers is raised, because a
- * backend that is down is not the same as an API that does not exist.
- */
+// Undefined only for an unknown short code; other errors throw, as a down backend is not a 404.
 export async function getCatalogueApi(shortCode: string): Promise<CatalogueApiDetail | undefined> {
   const cached = details.get(shortCode);
   if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
@@ -83,10 +76,7 @@ export async function getCatalogueApi(shortCode: string): Promise<CatalogueApiDe
   }
 }
 
-/**
- * The catalogue, plus any API an application already has that is no longer listed. Those stay
- * on its pages so that saving the form does not revoke a subscription the consumer never saw.
- */
+// Unlisted APIs an application still has stay, so saving the form does not revoke them.
 export function includingSubscribed(
   catalogue: CatalogueApi[],
   subscribed: { shortCode: string; apiTitle: string }[]
@@ -98,7 +88,7 @@ export function includingSubscribed(
   return missing.length ? [...catalogue, ...missing].sort((a, b) => a.title.localeCompare(b.title)) : catalogue;
 }
 
-/** Plain text, split at blank lines. Line breaks inside a paragraph are just wrapping. */
+// Line breaks inside a paragraph are just wrapping.
 export function paragraphsOf(text: string): string[] {
   return text
     .split(/\n\s*\n/)
@@ -106,7 +96,7 @@ export function paragraphsOf(text: string): string[] {
     .filter(Boolean);
 }
 
-/** Only for tests — the module-level caches otherwise leak between cases. */
+// For tests only: the module-level caches otherwise leak between cases.
 export function clearCatalogueCache(): void {
   cache = null;
   details.clear();

@@ -39,8 +39,7 @@
         preventDoubleClick: true,
         attributes: { id: "create-application" }
       }) }}
-      {#- Filled in and revealed when the form is submitted, so the wait is not silent. The dots
-          move while it waits and are hidden from readers, who would otherwise hear each change. -#}
+      {#- The dots are hidden from screen readers, which would announce every change. -#}
       <p class="govuk-body" id="create-status" role="status" aria-live="polite" hidden><span
         id="create-status-message"></span><span id="create-status-dots" aria-hidden="true"></span></p>
     </form>

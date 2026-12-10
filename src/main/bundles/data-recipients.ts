@@ -1,8 +1,4 @@
-/**
- * Shows "Briefly explain who will receive the data and why" once any option other than the
- * requester's own team is chosen, whether or not their own team is chosen too. Without JavaScript the box is always shown, and the server
- * asks for it whenever it is needed.
- */
+// Without JavaScript the box is always shown, and the server asks for it when needed.
 export function showExplanationWhenNeeded(group: HTMLElement, form: ParentNode = document): void {
   const boxes = Array.from(form.querySelectorAll<HTMLInputElement>('input[name="data-recipients"]'));
 

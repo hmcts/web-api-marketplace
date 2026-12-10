@@ -18,7 +18,7 @@ export interface ProductionRequestDetail extends ProductionRequestSummary {
   dataRecipientsExplanation?: string;
   dataCombined?: string;
   dataCombinedDescription?: string;
-  /** Asked on requests made before the question was removed from the form. */
+  // Only set on requests from an older version of the form.
   proposedOutputs?: string;
 }
 
@@ -41,7 +41,7 @@ export async function listProductionRequests(owner: Owner): Promise<ProductionRe
   return callBackend<ProductionRequestSummary[]>(owner, { method: 'GET', url: PATH });
 }
 
-/** Undefined when the reference is not this user's, which the backend answers the same as unknown. */
+// Undefined for another user's reference: the backend treats it as unknown.
 export async function getProductionRequest(
   owner: Owner,
   reference: string
