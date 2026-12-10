@@ -15,10 +15,7 @@ export interface BackendHealthResult {
   detail: string;
 }
 
-/**
- * Reachability check against the API Marketplace backend. Any 2xx counts as connected —
- * the backend answers its root path with a plain-text greeting rather than JSON.
- */
+// Any 2xx counts: the backend answers its root path with plain text, not JSON.
 export async function checkBackendHealth(): Promise<BackendHealthResult> {
   const startedAt = Date.now();
   const url = `${backendUrl}${backendPath}`;

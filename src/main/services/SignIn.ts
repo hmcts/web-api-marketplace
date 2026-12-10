@@ -1,13 +1,12 @@
-/** The signed-in developer, as the session holds them. */
 export interface SignedInUser {
-  /** The backend's own user id, which every request it stores is attributed to. */
+  // The backend's user id, which every stored request is attributed to.
   id: number;
-  /** The backend's reference for them, such as user001, which their APIM names start with. */
+  // e.g. user001; the user's APIM names start with it.
   userReference?: string;
-  /** The user's Entra object id: the stable key for everything we hold about them. */
+  // Entra object id: the stable key for everything held about the user.
   oid?: string;
   email: string;
   name: string;
-  /** App roles read out of the verified ID token. Nothing here is held in this service. */
+  // From the verified ID token; never stored in this service.
   roles?: string[];
 }

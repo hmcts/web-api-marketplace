@@ -4,30 +4,23 @@ import { ApiSubscription, Application } from './Applications';
 export interface TokenInstructions {
   url: string;
   clientId: string;
-  /** Always a placeholder: the backend gives the full secret only once, when it is created. */
+  // Always a placeholder: the full secret is only returned on create.
   clientSecret: string;
   publisherId: string;
-  /** The Publisher ID followed by /.default. */
   scope: string;
 }
 
 export interface Instructions {
-  /** The API they are shown under, folded away below its row. */
   shortCode: string;
   apiTitle: string;
   token: TokenInstructions;
-  /** The API's page in the developer portal, where it can be tried. Absent where there is none. */
+  // Absent where the API has no developer portal page.
   portalUrl?: string;
 }
 
-/** Shown where the catalogue holds no resource app for an API, rather than another API's ID. */
+// Used when no resource app is known, rather than another API's ID.
 const PUBLISHER_PLACEHOLDER = '{publisher_id}';
 
-/**
- * How a consumer gets a token for this application for each of its APIs, by short code, and
- * where each API can be tried in the developer portal. Values the page knows are filled in;
- * the secret stays a placeholder.
- */
 export async function instructionsFor(application: Application): Promise<Record<string, Instructions>> {
   const all: Record<string, Instructions> = {};
   for (const api of application.apis) {
@@ -38,7 +31,7 @@ export async function instructionsFor(application: Application): Promise<Record<
 
 async function instructionsForApi(application: Application, api: ApiSubscription): Promise<Instructions> {
   const catalogue = await getCatalogueApi(api.shortCode);
-  // The Entra application the API's roles belong to, which is what a consumer asks a token on.
+  // Tokens are requested on the Entra app the API's roles belong to.
   const resourceAppId = catalogue?.resourceAppId || PUBLISHER_PLACEHOLDER;
 
   return {

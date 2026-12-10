@@ -34,7 +34,7 @@ const logger = Logger.getLogger('admin');
 const NOT_KNOWN = 'Not known';
 const UNKNOWN_COUNT = '—';
 const ROW_ID = /^[0-9]{1,18}$/;
-/** Every status a request can hold, in the order a request moves through them. */
+// In the order a request moves through them.
 const STATUSES = ['SUBMITTED', 'IN_REVIEW', 'MORE_INFORMATION_NEEDED', 'APPROVED', 'DECLINED'];
 
 @route('/admin')
@@ -70,7 +70,7 @@ export default class AdminController {
     }
 
     res.render('admin', {
-      // A dash says a figure is not known yet rather than claiming none exist.
+      // A dash means not known yet, rather than claiming none exist.
       counts: {
         users: users.length,
         applications: applications?.length ?? UNKNOWN_COUNT,
@@ -152,7 +152,7 @@ export default class AdminController {
     }
 
     res.render('admin/user', {
-      // Not `user`: the layout reads that as the signed-in admin, to decide on the Admin tab.
+      // Not `user`: the layout reads that as the signed-in admin.
       person: {
         name: found.name?.trim() || found.email,
         email: found.email,
@@ -429,7 +429,7 @@ export default class AdminController {
   }
 }
 
-/** The dashboard counts what it can; a failure there leaves a dash, not a broken page. */
+// A failed count leaves a dash, not a broken page.
 async function countable<T>(
   req: AppRequest,
   what: string,

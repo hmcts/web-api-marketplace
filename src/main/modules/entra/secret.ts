@@ -3,32 +3,19 @@ import { SecretClient } from '@azure/keyvault-secrets';
 
 import { entraConfig } from './config';
 
-/** The one call this module makes on a key vault, so the tests can hand in a fake one. */
+// Narrow so tests can hand in a fake key vault.
 export interface SecretGetter {
   getSecret(name: string): Promise<{ value?: string }>;
 }
 
 export const vaultUrlFor = (vaultName: string): string => `https://${vaultName}.vault.azure.net`;
 
-/**
- * DefaultAzureCredential is what lets one code path run anywhere: in AKS it is the pod's
- * workload identity (a managed identity, so no secret is needed to get the secret), and
- * locally it is the developer's `az login` session.
- */
+// Workload identity in AKS, `az login` locally, so no secret is needed to get the secret.
 export function secretClientFor(vaultUrl: string): SecretGetter {
   return new SecretClient(vaultUrl, new DefaultAzureCredential());
 }
 
-/**
- * Where the Entra client secret comes from, in order:
- *
- *   1. ENTRA_CLIENT_SECRET, exported or mounted from the key vault by the properties volume
- *   2. Key Vault ENTRA_KEY_VAULT / ENTRA_KEY_VAULT_SECRET, read with DefaultAzureCredential
- *
- * The value read is put in this process's environment only, never in a file or a log.
- * Returns where the secret came from, for the startup log, or undefined if from nowhere — which
- * assertEntraConfigured then reports.
- */
+// The secret is kept in this process's environment only, never in a file or a log.
 export async function loadEntraClientSecret(
   clientFor: (vaultUrl: string) => SecretGetter = secretClientFor
 ): Promise<string | undefined> {

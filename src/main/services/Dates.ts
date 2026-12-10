@@ -1,4 +1,4 @@
-/** "29 October 2026". Undefined for no date; a value that is not a date comes back as it was. */
+// "29 October 2026"; a value that is not a date is returned unchanged.
 export function formatDate(iso?: string | null): string | undefined {
   if (!iso) {
     return undefined;
