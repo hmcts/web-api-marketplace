@@ -15042,7 +15042,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tsconfig-paths@npm:^3.15.0":
+"tsconfig-paths@npm:3.15.0, tsconfig-paths@npm:^3.15.0":
   version: 3.15.0
   resolution: "tsconfig-paths@npm:3.15.0"
   dependencies:
@@ -15676,6 +15676,7 @@ __metadata:
     ts-jest: "npm:29.4.15"
     ts-loader: "npm:9.6.2"
     ts-node: "npm:10.9.2"
+    tsconfig-paths: "npm:3.15.0"
     typescript: "npm:6.0.3"
     webpack: "npm:5.108.4"
     webpack-cli: "npm:7.2.3"
