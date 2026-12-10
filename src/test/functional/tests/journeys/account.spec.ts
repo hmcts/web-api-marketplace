@@ -1,28 +1,14 @@
-import { lookup } from 'node:dns/promises';
-
 import { Page } from '@playwright/test';
 
 import { expect, test } from '../../fixtures';
 import { config } from '../../utils/config.utils';
+import { gatewayResolves } from '../../utils/gateway';
 import { signIn } from '../../utils/sign-in';
 
 // The service allows each user 5 applications, and every browser project signs in as the same
 // user, so the journeys run in desktop Chromium only, one at a time, each under its own name
 const JOURNEY_PROJECTS = ['chrome', 'edge'];
 let appName: string;
-
-async function gatewayResolves(gateway: string): Promise<boolean> {
-  try {
-    await lookup(gateway);
-    return true;
-  } catch {
-    test.info().annotations.push({
-      type: 'skipped step',
-      description: `Try It Now scenarios not checked: ${gateway} does not resolve from this runner`,
-    });
-    return false;
-  }
-}
 
 async function deleteTestApplication(page: Page): Promise<void> {
   await page.goto('/account/applications');
@@ -269,6 +255,70 @@ test.describe('Signed in', () => {
   );
 
   test(
+    'a_production_request_answer_should_allow_2000_characters_and_refuse_2001',
+    { tag: '@a11y' },
+    async ({ page, axeUtils }) => {
+      await createTestApplication(page);
+
+      await page.goto('/account/production-credentials');
+      await page.getByRole('radio', { name: appName }).check();
+      await page.getByRole('radio', { name: 'Other external organisation' }).check();
+      await page.getByLabel('Team name (and organisation if external to HMCTS?)').fill('Web Functional Test Ltd');
+      const goLive = new Date();
+      goLive.setFullYear(goLive.getFullYear() + 1);
+      await page.getByLabel('Day').fill(String(goLive.getDate()));
+      await page.getByLabel('Month').fill(String(goLive.getMonth() + 1));
+      await page.getByLabel('Year').fill(String(goLive.getFullYear()));
+      await page.locator('input[name="call-volume"]').first().check();
+      await page.locator('textarea[name="data-request"]').fill('a'.repeat(2001));
+      await page.getByLabel('Me/my immediate team only').check();
+      await page.getByRole('radio', { name: 'No', exact: true }).check();
+      await page.getByRole('button', { name: 'Continue' }).click();
+
+      await expect(page.locator('.govuk-error-summary')).toContainText(
+        'Your description must be 2000 characters or fewer'
+      );
+      await axeUtils.audit();
+
+      await page.locator('textarea[name="data-request"]').fill('a'.repeat(2000));
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await expect(page.locator('h1')).toHaveText('Check your answers before submitting');
+    }
+  );
+
+  test(
+    'adding_and_then_removing_an_api_on_an_existing_application_should_say_what_changed',
+    { tag: '@a11y' },
+    async ({ page, axeUtils }) => {
+      await createTestApplication(page, 'slc');
+      await openTestApplication(page);
+
+      await page.locator('#change-apis').click();
+      await expect(page.locator('h1')).toHaveText('Add or remove APIs');
+      await axeUtils.audit();
+      const apis = page.locator('input[name="apis"]');
+      const other = apis.and(page.locator(':not([value="slc"])')).first();
+      const added = (await other.getAttribute('value'))!;
+      await other.check();
+      await page.locator('#save-apis').click();
+
+      await expect(page.locator('h1')).toHaveText(appName);
+      await expect(page.locator('#main-content')).toContainText('APIs updated: 1 added, 0 removed');
+      await page.locator(`#application-apis a[href$="/apis/${added}"]`).click();
+      await expect(page.locator('#subscription-key-unavailable')).toHaveCount(0);
+
+      await openTestApplication(page);
+      await page.locator('#change-apis').click();
+      await apis.and(page.locator(`[value="${added}"]`)).uncheck();
+      await page.locator('#save-apis').click();
+
+      await expect(page.locator('#main-content')).toContainText('APIs updated: 0 added, 1 removed');
+      await expect(page.locator(`#application-apis a[href$="/apis/${added}"]`)).toHaveCount(0);
+      await expect(page.locator('#application-apis a[href$="/apis/slc"]')).toBeVisible();
+    }
+  );
+
+  test(
     'regenerating_the_secret_should_show_a_new_one_once_that_gets_a_token_while_the_old_one_is_refused',
     { tag: '@a11y' },
     async ({ page, axeUtils }) => {
@@ -302,38 +352,6 @@ test.describe('Signed in', () => {
           .toBe(200);
         expect((await requestToken(page, token, clientId, oldSecret)).status).toBe(401);
       }
-    }
-  );
-
-  test(
-    'adding_and_then_removing_an_api_on_an_existing_application_should_say_what_changed',
-    { tag: '@a11y' },
-    async ({ page, axeUtils }) => {
-      await createTestApplication(page, 'slc');
-      await openTestApplication(page);
-
-      await page.locator('#change-apis').click();
-      await expect(page.locator('h1')).toHaveText('Add or remove APIs');
-      await axeUtils.audit();
-      const apis = page.locator('input[name="apis"]');
-      const other = apis.and(page.locator(':not([value="slc"])')).first();
-      const added = (await other.getAttribute('value'))!;
-      await other.check();
-      await page.locator('#save-apis').click();
-
-      await expect(page.locator('h1')).toHaveText(appName);
-      await expect(page.locator('#main-content')).toContainText('APIs updated: 1 added, 0 removed');
-      await page.locator(`#application-apis a[href$="/apis/${added}"]`).click();
-      await expect(page.locator('#subscription-key-unavailable')).toHaveCount(0);
-
-      await openTestApplication(page);
-      await page.locator('#change-apis').click();
-      await apis.and(page.locator(`[value="${added}"]`)).uncheck();
-      await page.locator('#save-apis').click();
-
-      await expect(page.locator('#main-content')).toContainText('APIs updated: 0 added, 1 removed');
-      await expect(page.locator(`#application-apis a[href$="/apis/${added}"]`)).toHaveCount(0);
-      await expect(page.locator('#application-apis a[href$="/apis/slc"]')).toBeVisible();
     }
   );
 
@@ -402,38 +420,6 @@ test.describe('Signed in', () => {
       });
     }
   });
-
-  test(
-    'a_production_request_answer_should_allow_2000_characters_and_refuse_2001',
-    { tag: '@a11y' },
-    async ({ page, axeUtils }) => {
-      await createTestApplication(page);
-
-      await page.goto('/account/production-credentials');
-      await page.getByRole('radio', { name: appName }).check();
-      await page.getByRole('radio', { name: 'Other external organisation' }).check();
-      await page.getByLabel('Team name (and organisation if external to HMCTS?)').fill('Web Functional Test Ltd');
-      const goLive = new Date();
-      goLive.setFullYear(goLive.getFullYear() + 1);
-      await page.getByLabel('Day').fill(String(goLive.getDate()));
-      await page.getByLabel('Month').fill(String(goLive.getMonth() + 1));
-      await page.getByLabel('Year').fill(String(goLive.getFullYear()));
-      await page.locator('input[name="call-volume"]').first().check();
-      await page.locator('textarea[name="data-request"]').fill('a'.repeat(2001));
-      await page.getByLabel('Me/my immediate team only').check();
-      await page.getByRole('radio', { name: 'No', exact: true }).check();
-      await page.getByRole('button', { name: 'Continue' }).click();
-
-      await expect(page.locator('.govuk-error-summary')).toContainText(
-        'Your description must be 2000 characters or fewer'
-      );
-      await axeUtils.audit();
-
-      await page.locator('textarea[name="data-request"]').fill('a'.repeat(2000));
-      await page.getByRole('button', { name: 'Continue' }).click();
-      await expect(page.locator('h1')).toHaveText('Check your answers before submitting');
-    }
-  );
 
   test('signing_out_should_end_the_session', async ({ page }) => {
     await page.goto('/account');

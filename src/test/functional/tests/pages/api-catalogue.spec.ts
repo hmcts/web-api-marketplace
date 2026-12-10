@@ -1,7 +1,6 @@
-import { lookup } from 'node:dns/promises';
-
 import { expect, test } from '../../fixtures';
 import { config } from '../../utils/config.utils';
+import { gatewayResolves } from '../../utils/gateway';
 
 test.describe('API catalogue', () => {
   // The catalogue is served by the marketplace backend, which preview does not deploy — the web
@@ -106,13 +105,7 @@ test.describe('API catalogue', () => {
 
   test('every_listed_api_should_ask_for_a_subscription_key_on_the_gateway', async ({ apiCataloguePage }) => {
     const gateway = config.apiGatewayHost;
-    const resolves = gateway
-      ? await lookup(gateway).then(
-          () => true,
-          () => false
-        )
-      : false;
-    test.skip(!resolves, 'No APIM gateway reachable from this runner');
+    test.skip(!gateway || !(await gatewayResolves(gateway)), 'No APIM gateway reachable from this runner');
     await apiCataloguePage.goto();
 
     const hrefs = await apiCataloguePage.page
