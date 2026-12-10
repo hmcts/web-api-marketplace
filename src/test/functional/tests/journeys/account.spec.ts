@@ -292,7 +292,8 @@ test.describe('Signed in', () => {
       await page.reload();
       await expect(page.locator('#client-secret')).toHaveCount(0);
 
-      if (issuedByEntra(token.url)) {
+      // A local stack makes up "local~" secrets that Entra does not know
+      if (issuedByEntra(token.url) && !oldSecret.startsWith('local~')) {
         await expect
           .poll(async () => (await requestToken(page, token, clientId, newSecret)).status, {
             timeout: 3 * 60_000,
