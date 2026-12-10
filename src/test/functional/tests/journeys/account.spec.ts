@@ -382,27 +382,20 @@ test.describe('Signed in', () => {
         expect(scenario, `${shortCode} has a recorded GET that answers 200`).toBeTruthy();
         const url = `https://${gateway}/amp/try${scenario!.request.replace(/^GET /, '')}`;
 
-        let accessToken = '';
-        await expect
+        // A fresh token each time, so it carries the API's role once Entra has granted it
+        await expect.soft
           .poll(
             async () => {
               const response = await requestToken(page, token, clientId, secret);
-              accessToken = String(response.body.access_token ?? '');
-              return response.status;
+              if (response.status !== 200) {
+                return response.status;
+              }
+              const call = await page.request.get(url, {
+                headers: { 'Ocp-Apim-Subscription-Key': key, Authorization: `Bearer ${response.body.access_token}` },
+              });
+              return call.status();
             },
-            { timeout: 3 * 60_000, intervals: [10_000] }
-          )
-          .toBe(200);
-
-        await expect.soft
-          .poll(
-            async () =>
-              (
-                await page.request.get(url, {
-                  headers: { 'Ocp-Apim-Subscription-Key': key, Authorization: `Bearer ${accessToken}` },
-                })
-              ).status(),
-            { message: scenario!.request, timeout: 2 * 60_000, intervals: [15_000] }
+            { message: scenario!.request, timeout: 3 * 60_000, intervals: [15_000] }
           )
           .toBe(200);
       });
