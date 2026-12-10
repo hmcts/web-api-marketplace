@@ -12,10 +12,7 @@ const resources = requireDir(module, '../../', {
   include: /locales/,
 }).locales as Resource;
 
-/**
- * The page text, from locales/en. The service is in English only, so there is no language
- * to detect: no ?lng= switch and no language cookie.
- */
+// English only, so no language detection.
 export class I18next {
   private readonly options = {
     lng: 'en',
@@ -27,7 +24,7 @@ export class I18next {
   };
 
   public enableFor(app: express.Express): void {
-    // The resources are bundled, so this does not wait on anything, but a failure should still be logged.
+    // Resources are bundled so this never waits, but a failure should still be logged.
     init(this.options).catch(error => logger.error(`Could not load the page text: ${(error as Error).message}`));
     app.use(handle(i18next));
     app.use(((req: AppRequest, res: Response, next: NextFunction) => {

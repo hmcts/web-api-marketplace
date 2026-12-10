@@ -1,6 +1,5 @@
 {% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
 
-{# The error summary every form here shows: one entry per FieldError, linking to its field. #}
 {% macro errorSummary(errors) %}
   {% if errors and errors.length %}
     {% set errorList = [] %}

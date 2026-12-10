@@ -19,7 +19,6 @@ export interface EntraUser {
   lastLoginAt: string;
 }
 
-/** POST /session: upserts the signed-in user in the backend; rejects if it cannot be reached or refuses. */
 export async function saveEntraUser(claims: EntraClaims, idToken: string): Promise<EntraUser> {
   const backendUrl = process.env.API_URL || config.get<string>('backend.url');
 

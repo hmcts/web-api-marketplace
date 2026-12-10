@@ -14,21 +14,13 @@ import { SignInProblem, short, signInProblem } from './SignInController';
 
 const logger = Logger.getLogger('sign-in');
 
-/**
- * Entra sends the browser back here with a single-use code, or with an error. The code is
- * swapped for an ID token server to server, and the token verified, before anything in it
- * is believed. Then the user is saved in the backend and the session starts as them.
- *
- * Nothing logged here carries the code or the token: the code is logged as present or
- * missing, and only the claims read out of a verified token are logged at all.
- */
+// Never log the code or the token: only whether the code is present, and verified claims.
 @route('/auth/callback')
 export default class AuthCallbackController {
   @GET()
   public async get(req: AppRequest, res: Response): Promise<void> {
     const { code, state, error, error_description: errorDescription } = req.query as Record<string, string | undefined>;
     if (!entraConfig.enabled) {
-      // Nothing can have been started with Entra, so there is nothing to finish.
       this.problem(req, res, 503, 'unavailable');
       return;
     }
@@ -41,15 +33,13 @@ export default class AuthCallbackController {
     );
 
     if (error) {
-      // Most often the user chose to go back rather than sign in.
       logger.info(`Entra refused: ${error} - ${errorDescription || '(no description)'}`);
       recordSignInFailure('cancelled');
       this.problem(req, res, 400, 'cancelled');
       return;
     }
     if (!state || !started || state !== started.state || !code) {
-      // A callback this browser did not start: a forged link, or a sign in started in
-      // another tab or before the session expired.
+      // A forged link, or a sign in started in another tab or before the session expired.
       logger.error(
         `State mismatch  query=${state ? short(state) : 'MISSING'}  session=${started ? short(started.state) : 'MISSING'}`
       );
@@ -117,7 +107,6 @@ export function startSession(
     req.session.refreshToken = tokens.refreshToken;
     req.session.idTokenExpiresAt = expiryOf(tokens.idToken);
     recordSignInSuccess(claims.roles?.includes(AMP_ADMIN) ? 'admin' : 'consumer');
-    // Every sign in lands on the account page, whichever page asked for it.
     req.session.save(() => res.redirect('/account'));
   });
 }

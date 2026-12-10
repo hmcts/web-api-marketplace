@@ -69,11 +69,7 @@
 
 {% if not unavailable %}
   {% if not query %}
-    {#
-      Full width: 26 letter links need the room to sit on one or two rows. Every letter
-      is shown so the row does not reflow as the catalogue grows; letters with nothing
-      under them are plain text, not links.
-    #}
+    {# Full width, so 26 letters fit on one or two rows. #}
     <div class="govuk-grid-row">
       <div class="govuk-grid-column-full">
         <nav class="apim-az-nav" aria-label="Jump to a letter" id="catalogue-az">

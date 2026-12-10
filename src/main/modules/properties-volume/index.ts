@@ -7,7 +7,6 @@ export class PropertiesVolume {
   enableFor(server: Application): void {
     if (server.locals.ENV !== 'development') {
       propertiesVolume.addTo(config);
-      // Load whichever vaults the chart mounted
       this.mountedVaults().forEach(vault => {
         this.setSessionSecrets(vault);
         this.setEntraSecrets(vault);
@@ -16,7 +15,6 @@ export class PropertiesVolume {
     }
   }
 
-  /** Each mounted vault is a directory under /mnt/secrets, and properties-volume keys them by name. */
   private mountedVaults(): string[] {
     const secrets = get(config, 'secrets');
     return secrets ? Object.keys(secrets) : [];
@@ -28,7 +26,7 @@ export class PropertiesVolume {
     this.setSecret(`secrets.${vault}.ENTRA_TENANT_ID`, 'entra.tenantId');
   }
 
-  // AppInsights reads the shared vault's key, whichever vault the environment actually mounts.
+  // AppInsights reads the shared vault's key, whichever vault is mounted.
   private setAppInsightsSecret(vault: string): void {
     this.setSecret(`secrets.${vault}.APP_INSIGHTS_CONNECTION_STRING`, 'secrets.amp.APP_INSIGHTS_CONNECTION_STRING');
   }
