@@ -14,6 +14,9 @@ import {
 import { runWithCorrelationId } from '../../../main/modules/correlation/context';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const INBOUND_ID = 'inbound.correlation_id-0123456789AB';
+const FIRST_ID = 'first.correlation_id-0123456789ABCD';
+const SECOND_ID = 'second.correlation_id-0123456789ABC';
 
 function requestConfig(url: string, baseURL?: string): InternalAxiosRequestConfig {
   return { url, baseURL, headers: new AxiosHeaders() };
@@ -35,12 +38,17 @@ describe('correlation', () => {
       expect(resolveCorrelationId('c0ffee12-3456-7890-abcd-ef0123456789')).toBe('c0ffee12-3456-7890-abcd-ef0123456789');
     });
 
+    test('reuses an inbound ID that is not a UUID', () => {
+      expect(resolveCorrelationId(INBOUND_ID)).toBe(INBOUND_ID);
+    });
+
     test.each([
       ['missing', undefined],
       ['empty', ''],
       ['too long', 'a'.repeat(65)],
-      ['a line break that could forge a log line', 'abc\ninfo: forged'],
-      ['spaces', 'abc def'],
+      ['too short', 'a'.repeat(31)],
+      ['a line break that could forge a log line', `${'a'.repeat(20)}\ninfo: forged`],
+      ['spaces', `${'a'.repeat(20)} ${'b'.repeat(20)}`],
     ])('generates a new ID when the inbound one is %s', (_, inbound) => {
       expect(resolveCorrelationId(inbound)).toMatch(UUID);
     });
@@ -58,10 +66,10 @@ describe('correlation', () => {
     }
 
     test('reuses the inbound ID, echoes it, and exposes it to the handler', async () => {
-      const response = await request(appEchoingContext()).get('/').set(CORRELATION_ID_HEADER, 'abc-123');
+      const response = await request(appEchoingContext()).get('/').set(CORRELATION_ID_HEADER, INBOUND_ID);
 
-      expect(response.headers['x-correlation-id']).toBe('abc-123');
-      expect(response.body.correlationId).toBe('abc-123');
+      expect(response.headers['x-correlation-id']).toBe(INBOUND_ID);
+      expect(response.body.correlationId).toBe(INBOUND_ID);
     });
 
     test('generates an ID when none is sent', async () => {
@@ -74,12 +82,12 @@ describe('correlation', () => {
     test('keeps concurrent requests apart', async () => {
       const app = appEchoingContext();
       const [first, second] = await Promise.all([
-        request(app).get('/').set(CORRELATION_ID_HEADER, 'first'),
-        request(app).get('/').set(CORRELATION_ID_HEADER, 'second'),
+        request(app).get('/').set(CORRELATION_ID_HEADER, FIRST_ID),
+        request(app).get('/').set(CORRELATION_ID_HEADER, SECOND_ID),
       ]);
 
-      expect(first.body.correlationId).toBe('first');
-      expect(second.body.correlationId).toBe('second');
+      expect(first.body.correlationId).toBe(FIRST_ID);
+      expect(second.body.correlationId).toBe(SECOND_ID);
     });
   });
 
