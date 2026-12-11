@@ -10,7 +10,7 @@ export { getCorrelationId } from './context';
 
 export const CORRELATION_ID_HEADER = 'X-Correlation-Id';
 
-const VALID_CORRELATION_ID = /^[A-Za-z0-9._-]{1,64}$/;
+const VALID_CORRELATION_ID = /^[A-Za-z0-9._-]{32,64}$/;
 
 export function resolveCorrelationId(inbound: string | undefined): string {
   return inbound && VALID_CORRELATION_ID.test(inbound) ? inbound : randomUUID();
