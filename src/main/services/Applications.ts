@@ -9,7 +9,7 @@ import { authHeaders } from './BackendAuth';
 import { SignedInUser } from './SignIn';
 import { FieldError } from './answers';
 
-// The backend does not yet hold an application's subscriptions or whether its role is granted.
+// Its APIs and whether access is set up come from the backend; the copy kept here serves a backend that sends neither.
 
 const logger = Logger.getLogger('applications');
 
@@ -80,6 +80,16 @@ interface BackendApplication {
   secretExpiresAt?: string;
   createdAt?: string;
   clientSecret?: string;
+  apis?: BackendSubscribedApi[];
+  accessGranted?: boolean;
+}
+
+interface BackendSubscribedApi {
+  shortCode: string;
+  title?: string;
+  productId?: string;
+  subscriptionName: string;
+  subscribedAt?: string;
 }
 
 interface BackendSubscription {
@@ -398,9 +408,29 @@ export async function callBackend<T = unknown>(owner: Owner, request: AxiosReque
   }
 }
 
+const NO_LINKS: Links = { apis: [], accessGranted: false };
+
 async function withLinks(found: BackendApplication): Promise<Application> {
-  const links = (await dataStore().get<Links>(linksKey(found.clientId))) ?? { apis: [], accessGranted: false };
-  return toApplication(found, links);
+  if (!found.apis) {
+    return toApplication(found, (await dataStore().get<Links>(linksKey(found.clientId))) ?? NO_LINKS);
+  }
+  // Rows written before the backend recorded role grants say not granted, so a grant remembered here still counts.
+  const kept = await dataStore()
+    .get<Links>(linksKey(found.clientId))
+    .catch(error => {
+      logger.warn(`Could not read what is kept for ${found.clientId}: ${(error as Error).message}`);
+      return undefined;
+    });
+  return toApplication(found, {
+    apis: found.apis.map(api => ({
+      shortCode: api.shortCode,
+      apiTitle: api.title || api.shortCode,
+      publisherId: api.productId ?? '',
+      subscriptionName: api.subscriptionName,
+      subscribedAt: api.subscribedAt ?? '',
+    })),
+    accessGranted: Boolean(found.accessGranted || kept?.accessGranted),
+  });
 }
 
 function toApplication(found: BackendApplication, links: Links): Application {
