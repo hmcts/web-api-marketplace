@@ -6,8 +6,10 @@
 {% from "govuk/components/radios/macro.njk" import govukRadios %}
 {% from "govuk/components/character-count/macro.njk" import govukCharacterCount %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
+{% from "macros/errors.njk" import errorSummary %}
 
-{% set pageTitle = "Production credentials request " + (request.reference if request else "") + " - HMCTS API Marketplace - GOV.UK" %}
+{% set pageTitle = ("Error: " if errors.length) + "Production credentials request " + (request.reference if request else "") + " - HMCTS API Marketplace - GOV.UK" %}
 {% set section = "admin" %}
 {% set breadcrumbs = [
   { text: "Home", href: "/" },
@@ -18,14 +20,32 @@
 {% block content %}
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-full">
-      {% if couldNotLoad %}
+      {% if couldNotLoad or couldNotRecord %}
         <h1 class="govuk-heading-xl">Production credentials request</h1>
-        {{ govukWarningText({
-          text: "This production credentials request could not be loaded just now. Try again in a few minutes.",
-          iconFallbackText: "Warning",
-          attributes: { id: "request-unavailable" }
-        }) }}
+        {% if couldNotRecord %}
+          {{ govukWarningText({
+            text: "The decision could not be recorded just now. Nothing has changed and nobody has been emailed. Try again in a few minutes.",
+            iconFallbackText: "Warning",
+            attributes: { id: "decision-unavailable" }
+          }) }}
+        {% else %}
+          {{ govukWarningText({
+            text: "This production credentials request could not be loaded just now. Try again in a few minutes.",
+            iconFallbackText: "Warning",
+            attributes: { id: "request-unavailable" }
+          }) }}
+        {% endif %}
       {% else %}
+        {{ errorSummary(errors) }}
+
+        {% if decided %}
+          {{ govukNotificationBanner({
+            type: "success",
+            html: '<h3 class="govuk-notification-banner__heading">Decision recorded</h3><p class="govuk-body">The requester has been emailed.</p>',
+            attributes: { id: "decision-recorded" }
+          }) }}
+        {% endif %}
+
         <span class="govuk-caption-l">Production credentials request</span>
         <h1 class="govuk-heading-xl">{{ request.reference }}</h1>
 
@@ -85,27 +105,30 @@
             straight away. If it is approved, they sign in and get their own production credentials.
           </p>
 
-          <form method="post" novalidate>
+          <form method="post" action="/admin/production-requests/{{ request.reference | urlencode }}" novalidate>
             {{ csrfField() }}
 
             {{ govukRadios({
               name: "decision",
               fieldset: { legend: { text: "Decision", classes: "govuk-fieldset__legend--s" } },
               items: [
-                { value: "APPROVED", text: "Approved", hint: { text: "The requester can then sign in and get production credentials." } },
-                { value: "MORE_INFORMATION_NEEDED", text: "More information needed", hint: { text: "Say what you need in the message." } },
-                { value: "DECLINED", text: "Declined", hint: { text: "Say why in the message." } },
-                { value: "IN_REVIEW", text: "In review", hint: { text: "You have started reviewing it." } }
+                { value: "APPROVED", text: "Approved", checked: decision.decision == "APPROVED", hint: { text: "The requester can then sign in and get production credentials." } },
+                { value: "MORE_INFORMATION_NEEDED", text: "More information needed", checked: decision.decision == "MORE_INFORMATION_NEEDED", hint: { text: "Say what you need in the message." } },
+                { value: "DECLINED", text: "Declined", checked: decision.decision == "DECLINED", hint: { text: "Say why in the message." } },
+                { value: "IN_REVIEW", text: "In review", checked: decision.decision == "IN_REVIEW", hint: { text: "You have started reviewing it." } }
               ],
-              attributes: { id: "decision" }
+              attributes: { id: "decision" },
+              errorMessage: { text: errorFor.decision } if errorFor.decision
             }) }}
 
             {{ govukCharacterCount({
               label: { text: "Message to the requester", classes: "govuk-label--s" },
-              hint: { text: "Goes in the email and on their request page. Optional when approving." },
+              hint: { text: "Goes in the email and on their request page. Needed when you decline or ask for more information." },
               id: "decision-message",
               name: "decision-message",
-              maxlength: 2000
+              value: decision.message,
+              maxlength: 2000,
+              errorMessage: { text: errorFor['decision-message'] } if errorFor['decision-message']
             }) }}
 
             {{ govukButton({ text: "Record decision and email " + requesterName, attributes: { id: "record-decision-submit" } }) }}
