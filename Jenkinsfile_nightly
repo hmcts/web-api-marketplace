@@ -89,7 +89,9 @@ withNightlyPipeline(type, product, component) {
         "-config globalexcludeurl.url_list.url\\(2\\).regex='^https?:\\/\\/.*\\/api-catalogue\\/(?!(slc|rcc)\$).+\$' " +
         "-config globalexcludeurl.url_list.url\\(2\\).enabled=true " +
         "-config globalexcludeurl.url_list.url\\(3\\).regex='^https?:\\/\\/.*\\/assets\\/rebrand\\/.*\$' " +
-        "-config globalexcludeurl.url_list.url\\(3\\).enabled=true"
+        "-config globalexcludeurl.url_list.url\\(3\\).enabled=true " +
+        "-config globalexcludeurl.url_list.url\\(4\\).regex='^https?:\\/\\/[^\\/]+\\/[a-z-]+\\.[0-9a-f]{20}\\.(css|js)\$' " +
+        "-config globalexcludeurl.url_list.url\\(4\\).enabled=true"
     )
 
     enableFortifyScan('amp-marketplace-aat')
