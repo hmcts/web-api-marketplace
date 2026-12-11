@@ -1,15 +1,16 @@
 import { expect } from 'chai';
 import request from 'supertest';
 
-import { app } from '../../main/app';
+import * as features from '../../main/services/Features';
 
+import { createdApplication, newAgent, testServer } from './helpers/consumer';
 import { claimsFor, signInThroughEntra, stubEntra } from './helpers/entra';
 
 const ADMIN = claimsFor('admin@example.com', 'Ada Admin');
 const USER = claimsFor('joe@example.com', 'Joe Bloggs');
 
 const signedInAs = async (claims: typeof ADMIN) => {
-  const agent = request.agent(app);
+  const agent = newAgent();
   await signInThroughEntra(agent, claims);
   return agent;
 };
@@ -31,7 +32,7 @@ describe('The admin tab', () => {
   });
 
   test('a_signed_out_visitor_should_not_see_the_admin_tab', async () => {
-    await request(app)
+    await request(testServer())
       .get('/')
       .expect(res => expect(res.text).to.not.contain('href="/admin"'));
   });
@@ -52,7 +53,7 @@ describe('The admin tab', () => {
   });
 
   test('a_signed_out_visitor_should_be_sent_to_sign_in', async () => {
-    await request(app)
+    await request(testServer())
       .get('/admin')
       .expect(res => {
         expect(res.status).to.equal(302);
@@ -129,7 +130,7 @@ describe('The registered users page', () => {
   test.each(['/admin/users', '/admin/users/1'])(
     'a_signed_out_visitor_should_be_sent_to_sign_in_from_%s',
     async path => {
-      await request(app)
+      await request(testServer())
         .get(path)
         .expect(res => {
           expect(res.status).to.equal(302);
@@ -174,7 +175,7 @@ describe('The applications pages', () => {
   test.each(['/admin/applications', '/admin/applications/1'])(
     'a_signed_out_visitor_should_be_sent_to_sign_in_from_%s',
     async path => {
-      await request(app)
+      await request(testServer())
         .get(path)
         .expect(res => {
           expect(res.status).to.equal(302);
@@ -233,7 +234,7 @@ describe('The production requests pages', () => {
   });
 
   test('a_signed_out_visitor_should_be_sent_to_sign_in_from_the_production_requests_page', async () => {
-    await request(app)
+    await request(testServer())
       .get('/admin/production-requests')
       .expect(res => {
         expect(res.status).to.equal(302);
@@ -241,3 +242,132 @@ describe('The production requests pages', () => {
       });
   });
 });
+
+describe('Recording a decision', () => {
+  beforeEach(() => {
+    stubEntra().admins.add(ADMIN.oid);
+    jest.spyOn(features, 'recordDecisionEnabled').mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    stubEntra().reset();
+    jest.restoreAllMocks();
+  });
+
+  test('an_admin_should_record_a_decision_and_see_it_on_the_request', async () => {
+    const reference = await submittedRequest();
+    const admin = await signedInAs(ADMIN);
+
+    await admin.get(`/admin/production-requests/${reference}`).expect(res => {
+      expect(res.status).to.equal(200);
+      expect(res.text).to.contain(`action="/admin/production-requests/${reference}"`);
+    });
+
+    await admin
+      .post(`/admin/production-requests/${reference}`)
+      .type('form')
+      .send({ decision: 'APPROVED', 'decision-message': 'Looks fine.' })
+      .expect(res => {
+        expect(res.status).to.equal(302);
+        expect(res.headers.location).to.equal(`/admin/production-requests/${reference}?decided`);
+      });
+
+    await admin.get(`/admin/production-requests/${reference}?decided`).expect(res => {
+      expect(res.text).to.contain('Decision recorded');
+      expect(res.text).to.contain('Approved');
+    });
+  });
+
+  test('a_decision_the_backend_would_refuse_should_come_back_on_the_form', async () => {
+    const reference = await submittedRequest();
+    const admin = await signedInAs(ADMIN);
+
+    await admin
+      .post(`/admin/production-requests/${reference}`)
+      .type('form')
+      .send({ decision: 'DECLINED', 'decision-message': '   ' })
+      .expect(res => {
+        expect(res.status).to.equal(400);
+        expect(res.text).to.contain('Tell the requester what you need or why you turned them down');
+        expect(res.text).to.contain('value="DECLINED" checked');
+      });
+
+    await admin.get(`/admin/production-requests/${reference}`).expect(res => expect(res.text).to.contain('Submitted'));
+  });
+
+  test('a_user_should_not_be_able_to_record_a_decision', async () => {
+    const reference = await submittedRequest();
+    const user = await signedInAs(USER);
+
+    await user
+      .post(`/admin/production-requests/${reference}`)
+      .type('form')
+      .send({ decision: 'APPROVED' })
+      .expect(res => expect(res.status).to.equal(404));
+  });
+
+  test('a_signed_out_visitor_should_be_sent_to_sign_in_rather_than_record_a_decision', async () => {
+    await request(testServer())
+      .post('/admin/production-requests/AMP-ABCD2345')
+      .type('form')
+      .send({ decision: 'APPROVED' })
+      .expect(res => {
+        expect(res.status).to.equal(302);
+        expect(res.headers.location).to.equal('/sign-in');
+      });
+  });
+
+  test('a_decision_on_a_request_nobody_holds_should_be_not_found', async () => {
+    const admin = await signedInAs(ADMIN);
+
+    await admin
+      .post('/admin/production-requests/AMP-NOTHERE1')
+      .type('form')
+      .send({ decision: 'APPROVED' })
+      .expect(res => expect(res.status).to.equal(404));
+  });
+
+  test('the_form_should_be_refused_where_the_feature_is_off', async () => {
+    jest.spyOn(features, 'recordDecisionEnabled').mockReturnValue(false);
+    const reference = await submittedRequest();
+    const admin = await signedInAs(ADMIN);
+
+    await admin.get(`/admin/production-requests/${reference}`).expect(res => {
+      expect(res.text).to.not.contain('Record the decision');
+    });
+    await admin
+      .post(`/admin/production-requests/${reference}`)
+      .type('form')
+      .send({ decision: 'APPROVED' })
+      .expect(res => expect(res.status).to.equal(404));
+  });
+});
+
+/** A production request submitted through the consumer journey, as an admin would find one. */
+async function submittedRequest(): Promise<string> {
+  const consumer = await signedInAs(USER);
+
+  const id = await createdApplication(consumer);
+
+  await consumer
+    .post('/account/production-credentials')
+    .type('form')
+    .send({
+      application: id,
+      'organisation-type': 'external',
+      organisation: 'Analytical Engines Ltd',
+      'go-live-day': '1',
+      'go-live-month': '4',
+      'go-live-year': String(new Date().getFullYear() + 1),
+      'call-volume': 'medium',
+      'data-request': 'Hearing outcomes, used with court listings.',
+      'data-recipients': ['own-team'],
+      'data-combined': 'no',
+    })
+    .expect(302);
+  const confirmation = await consumer.post('/account/production-credentials/check-answers').expect(200);
+  const reference = /id="confirmation-reference">(AMP-[A-Z2-9]{8})</.exec(confirmation.text)?.[1] as string;
+
+  expect(reference, 'the consumer journey should end on a reference').to.be.a('string');
+  return reference;
+}

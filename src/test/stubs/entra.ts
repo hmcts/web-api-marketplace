@@ -247,7 +247,7 @@ export async function startStubEntra(): Promise<StubEntra> {
         lastLoginAt: now,
       });
     }
-    if (req.url?.startsWith('/backend/admin/') && req.method === 'GET') {
+    if (req.url?.startsWith('/backend/admin/')) {
       stub.lastBackendAuthorization = req.headers.authorization;
       const roles = await verifiedRoles(req.headers.authorization);
       if (!roles) {
@@ -256,17 +256,20 @@ export async function startStubEntra(): Promise<StubEntra> {
       if (!roles.includes(AMP_ADMIN)) {
         return json(403, { error: 'Admins only.' });
       }
+      const adminBody = req.method === 'GET' || req.method === 'DELETE' ? '' : await bodyOf(req);
+      const adminReply = (status: number, payload?: unknown) => void json(status, payload);
+      if (marketplace.handleAdmin(req.method ?? 'GET', req.url.slice('/backend'.length), adminBody, adminReply)) {
+        return;
+      }
+      if (req.method !== 'GET') {
+        res.writeHead(404).end();
+        return;
+      }
       if (req.url === '/backend/admin/applications') {
         return json(200, []);
       }
       if (req.url.startsWith('/backend/admin/applications/')) {
         return json(404, { error: 'No such application.' });
-      }
-      if (req.url === '/backend/admin/production-requests') {
-        return json(200, []);
-      }
-      if (req.url.startsWith('/backend/admin/production-requests/')) {
-        return json(404, { error: 'No such request.' });
       }
       const now = new Date().toISOString();
       const listed = [...savedUsers.values()]

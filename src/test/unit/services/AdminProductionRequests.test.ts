@@ -1,6 +1,11 @@
 import axios from 'axios';
 
-import { getAdminProductionRequest, listAdminProductionRequests } from '../../../main/services/AdminProductionRequests';
+import {
+  getAdminProductionRequest,
+  listAdminProductionRequests,
+  recordAdminProductionDecision,
+  validateDecision,
+} from '../../../main/services/AdminProductionRequests';
 import { Owner } from '../../../main/services/Applications';
 
 jest.mock('axios');
@@ -51,5 +56,59 @@ describe('AdminProductionRequests', () => {
 
     await expect(listAdminProductionRequests(ADMIN)).rejects.toThrow();
     await expect(getAdminProductionRequest(ADMIN, 'AMP-7K2MHQ4D')).rejects.toThrow();
+  });
+
+  test('recording_a_decision_should_post_it_to_the_decision_endpoint', async () => {
+    mockedRequest.mockResolvedValue({ data: { reference: 'AMP-7K2MHQ4D', status: 'APPROVED' } });
+
+    await expect(
+      recordAdminProductionDecision(ADMIN, 'AMP-7K2MHQ4D', { decision: 'APPROVED', message: '  Looks fine.  ' })
+    ).resolves.toMatchObject({ status: 'APPROVED' });
+
+    const request = mockedRequest.mock.calls[0][0];
+    expect(request.method).toBe('POST');
+    expect(request.url).toBe('/admin/production-requests/AMP-7K2MHQ4D/decision');
+    expect(request.data).toEqual({ decision: 'APPROVED', message: 'Looks fine.' });
+  });
+
+  test('recording_a_decision_with_no_message_should_send_null_rather_than_an_empty_string', async () => {
+    mockedRequest.mockResolvedValue({ data: { reference: 'AMP-7K2MHQ4D', status: 'APPROVED' } });
+
+    await recordAdminProductionDecision(ADMIN, 'AMP-7K2MHQ4D', { decision: 'APPROVED', message: '   ' });
+
+    expect(mockedRequest.mock.calls[0][0].data).toEqual({ decision: 'APPROVED', message: null });
+  });
+
+  test('recording_a_decision_on_a_request_the_backend_does_not_know_should_be_undefined', async () => {
+    mockedRequest.mockRejectedValue(rejection(404));
+
+    await expect(
+      recordAdminProductionDecision(ADMIN, 'AMP-NOTHERE1', { decision: 'APPROVED', message: '' })
+    ).resolves.toBeUndefined();
+  });
+
+  test('choosing_nothing_should_be_refused_before_the_backend_is_called', () => {
+    expect(validateDecision({ decision: '', message: '' })).toEqual([{ name: 'decision', text: 'Select a decision' }]);
+    expect(validateDecision({ decision: 'SUBMITTED', message: '' })).toHaveLength(1);
+  });
+
+  test('turning_somebody_down_or_asking_for_more_should_need_a_message', () => {
+    expect(validateDecision({ decision: 'DECLINED', message: '  ' })).toEqual([
+      { name: 'decision-message', text: 'Tell the requester what you need or why you turned them down' },
+    ]);
+    expect(validateDecision({ decision: 'MORE_INFORMATION_NEEDED', message: '' })).toHaveLength(1);
+    expect(validateDecision({ decision: 'DECLINED', message: 'Too broad.' })).toEqual([]);
+  });
+
+  test('approving_or_starting_a_review_should_not_need_a_message', () => {
+    expect(validateDecision({ decision: 'APPROVED', message: '' })).toEqual([]);
+    expect(validateDecision({ decision: 'IN_REVIEW', message: '' })).toEqual([]);
+  });
+
+  test('a_message_past_the_backend_limit_should_be_refused', () => {
+    expect(validateDecision({ decision: 'APPROVED', message: 'x'.repeat(2001) })).toEqual([
+      { name: 'decision-message', text: 'Message must be 2000 characters or fewer' },
+    ]);
+    expect(validateDecision({ decision: 'APPROVED', message: 'x'.repeat(2000) })).toEqual([]);
   });
 });
