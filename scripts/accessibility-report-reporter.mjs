@@ -4,10 +4,7 @@ import path from 'node:path';
 const ATTACHMENT = 'Accessibility Test Report';
 const PAGE_SUMMARY = /<summary><strong>Page \d+: (FAILED )?(.*?)<\/strong><\/summary>/g;
 
-/**
- * Gathers the accessibility report each test attaches after its axe audits into one page, so every
- * page audited in a run, and any with violations, can be seen without opening each test.
- */
+/** Collects every test's accessibility report into one page, so no test needs opening. */
 export default class AccessibilityReportReporter {
   constructor(options = {}) {
     this.outputFolder = options.outputFolder ?? 'test-results/accessibility-report';

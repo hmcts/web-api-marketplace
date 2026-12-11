@@ -27,7 +27,6 @@ describe('Sign in problem page', () => {
   });
 
   test('the_page_should_never_ask_for_a_password', () => {
-    // Passwords are typed on Entra's pages only.
     expect(render('rejected')).not.toContain('type="password"');
   });
 });

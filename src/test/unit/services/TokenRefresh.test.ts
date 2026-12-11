@@ -15,7 +15,6 @@ beforeAll(async () => {
 afterAll(() => entra.close());
 afterEach(() => entra.reset());
 
-/** A session as sign in leaves it, with the expiry a test wants to pretend the token has. */
 const signedIn = async (expiresAt?: number, sessionId = randomUUID()): Promise<AppRequest> => {
   const pkce = newPkce();
   const tokens = await exchangeCodeForTokens(codeFor(ADA, 'n1', pkce.challenge), pkce.verifier);
@@ -101,8 +100,7 @@ describe('refreshExpiringToken', () => {
 
     await Promise.all([first, ...alongside].map(refreshExpiringToken));
 
-    // One rotation between them: a second would have spent a token Entra had already retired,
-    // and the failure would have cleared a session that had just been renewed.
+    // A second rotation would spend a token Entra has retired and clear the renewed session.
     for (const req of [first, ...alongside]) {
       expect(req.session.idToken).toBeDefined();
       expect(req.session.refreshToken).toBe(first.session.refreshToken);

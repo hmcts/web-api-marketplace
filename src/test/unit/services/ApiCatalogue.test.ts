@@ -27,7 +27,6 @@ const DETAIL = {
   role: 'app.read',
 };
 
-/** The error shape axios throws, which getCatalogueApi reads the status from. */
 const answered = (status: number) => ({ response: { status } });
 
 describe('ApiCatalogue', () => {
@@ -62,7 +61,6 @@ describe('ApiCatalogue', () => {
     mockedGet.mockResolvedValue({ data: CATALOGUE });
     await getCatalogueApis();
 
-    // Age the clock past the cache TTL so the next call asks the backend again.
     const later = Date.now() + 60 * 60 * 1000;
     const clock = jest.spyOn(Date, 'now').mockReturnValue(later);
     mockedGet.mockRejectedValue(new Error('timeout'));

@@ -9,8 +9,7 @@ import {
 
 import { recordSignInFailure, recordSignInSuccess } from '../../../main/services/SecurityEvents';
 
-// Runs the real OpenTelemetry pipeline, so a renamed metric, meter or tag fails here before it
-// empties a panel on the Grafana dashboard, which queries these names.
+// Runs the real OpenTelemetry pipeline, so a renamed metric, meter or tag fails here.
 class InMemoryReader extends MetricReader {
   protected onForceFlush(): Promise<void> {
     return Promise.resolve();
@@ -24,7 +23,6 @@ class InMemoryReader extends MetricReader {
 // Delta: each collect returns only what was recorded since the last one, so the tests don't add up.
 const reader = new InMemoryReader({ aggregationTemporalitySelector: () => AggregationTemporality.DELTA });
 
-/** Everything the web's meter recorded since the last collect, by metric name. */
 async function collected(): Promise<Record<string, MetricData>> {
   const { resourceMetrics } = await reader.collect();
   return Object.fromEntries(
@@ -57,7 +55,7 @@ describe('SecurityEvents metrics, through the OpenTelemetry SDK', () => {
     const metric = (await collected())['amp.sign_in.failures'];
 
     expect(metric).toBeDefined();
-    // A counter: a sum that only goes up, which the dashboard's sum() queries rely on.
+    // Must stay a monotonic sum for sum() queries to work.
     expect(metric?.dataPointType === DataPointType.SUM && metric.isMonotonic).toBe(true);
     expect(countsBy(metric, 'reason')).toEqual({ token_rejected: 2, cancelled: 1 });
   });
@@ -86,7 +84,7 @@ describe('SecurityEvents metrics, through the OpenTelemetry SDK', () => {
     const metric = (await collected())['amp.sign_in.successes'];
 
     expect(metric).toBeDefined();
-    // A counter: a sum that only goes up, which the dashboard's sum() queries rely on.
+    // Must stay a monotonic sum for sum() queries to work.
     expect(metric?.dataPointType === DataPointType.SUM && metric.isMonotonic).toBe(true);
     expect(countsBy(metric, 'role')).toEqual({ admin: 1, consumer: 2 });
   });

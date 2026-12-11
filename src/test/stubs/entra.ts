@@ -8,17 +8,7 @@ import { AMP_ADMIN } from '../../main/services/AdminRole';
 
 import { StubMarketplace, stubMarketplace } from './marketplace';
 
-/**
- * A stand-in Microsoft Entra tenant on an ephemeral port, so sign in runs for real in
- * tests: the app's own requests for the discovery document, the signing keys and the
- * token all reach it over HTTP rather than being mocked away. Its ID tokens are really
- * signed, with a key pair made for each run, so the app's signature check runs too.
- *
- * The authorize step is the one part a test does not visit, because Entra's own pages are
- * there. Instead the test reads `state` and `nonce` off the redirect and comes back to
- * /auth/callback with a code that carries who signed in — `codeFor(claims, nonce)` — which
- * the token endpoint turns into the ID token Entra would have issued.
- */
+// Served over real HTTP with really signed tokens, so the app's discovery and signature checks run.
 
 export const CLIENT_ID = 'test-client';
 const KID = 'stub-key-1';
@@ -82,10 +72,7 @@ export function codeFor(claims: StubClaims, nonce: string, codeChallenge?: strin
   return Buffer.from(JSON.stringify({ claims, nonce, codeChallenge })).toString('base64url');
 }
 
-/**
- * Starts the stub and points the app's Entra settings at it. The settings are read on
- * each use, so this works whether or not the app has already been loaded.
- */
+// The app reads its Entra settings on each use, so this works even after the app is loaded.
 export async function startStubEntra(): Promise<StubEntra> {
   const keyPair = await generateKeyPair('RS256');
   let issue: ((claims: StubClaims, nonce: string) => Promise<string> | string) | undefined;

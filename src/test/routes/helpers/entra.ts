@@ -9,10 +9,7 @@ export type Agent = ReturnType<typeof request.agent>;
 
 let entra: StubEntra | undefined;
 
-/**
- * A stub Entra tenant for the whole test file, started before its first test. Importing
- * this module is enough: every file that signs anyone in needs one.
- */
+// Importing this module is enough to start a stub tenant for the whole test file.
 beforeAll(async () => {
   entra = await startStubEntra();
 });
@@ -34,11 +31,7 @@ export function claimsFor(email: string, name = 'Ada Lovelace'): StubClaims {
   return { oid, name, email };
 }
 
-/**
- * Signs the agent in the way a browser does: /sign-in sends it to Entra, and it comes back
- * to /auth/callback with the state it was given and a code standing for these claims.
- * Entra's own pages are the only part skipped. Returns the callback's response.
- */
+/** Signs in as a browser does, skipping only Entra's own pages. Returns the callback's response. */
 export async function signInThroughEntra(agent: Agent, claims: StubClaims): Promise<request.Response> {
   stubEntra();
   const started = await agent.get('/sign-in').expect(302);

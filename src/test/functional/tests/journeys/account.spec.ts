@@ -6,8 +6,7 @@ import { expect, test } from '../../fixtures';
 import { config } from '../../utils/config.utils';
 import { signIn } from '../../utils/sign-in';
 
-// The service allows each user 5 applications, and every browser project signs in as the same
-// user, so the journeys run in desktop Chromium only, one at a time, each under its own name
+// Every project signs in as one user capped at 5 applications, so journeys run serially.
 const JOURNEY_PROJECTS = ['chrome', 'edge'];
 let appName: string;
 
@@ -35,7 +34,7 @@ async function deleteTestApplication(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Yes, delete application' }).click();
 }
 
-/** Chooses the API with that short code, or the first `api` APIs listed when given a number. */
+// A short code picks that API; a number picks that many from the top of the list.
 async function createTestApplication(page: Page, api: string | number = 1): Promise<void> {
   await page.goto('/account/applications/new/details');
   await page.getByLabel('What is your application name?').fill(appName);
@@ -62,8 +61,7 @@ test.describe('Signed in', () => {
     await deleteTestApplication(page);
   });
 
-  // Playwright runs afterEach for a test skipped in beforeEach, before appName is set, and a
-  // link named undefined matches every link on the page
+  // Playwright runs afterEach for a test skipped in beforeEach, when appName is still unset.
   test.afterEach(async ({ page }, testInfo) => {
     if (testInfo.expectedStatus === 'skipped') {
       return;
@@ -119,8 +117,7 @@ test.describe('Signed in', () => {
       await expect(page.locator('#subscription-key')).not.toBeEmpty();
       await axeUtils.audit();
 
-      // Where a real APIM issued the key, the consumer can call Try It Now with it straight away.
-      // The stack, preview and local runs have no gateway, and their keys are made up.
+      // Only a real APIM gateway accepts the key; stack, preview and local keys are made up.
       const gateway = config.apiGatewayHost;
       if (gateway && (await gatewayResolves(gateway))) {
         const key = (await page.locator('#subscription-key').innerText()).trim();

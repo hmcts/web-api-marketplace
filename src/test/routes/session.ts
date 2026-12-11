@@ -5,7 +5,6 @@ import { app } from '../../main/app';
 
 import { claimsFor, signInThroughEntra } from './helpers/entra';
 
-/** Signed in through Entra. */
 const signedIn = async () => {
   const agent = request.agent(app);
   await signInThroughEntra(agent, claimsFor('joe@example.com', 'Joe Bloggs'));
@@ -85,11 +84,7 @@ function hasSessionCookie(cookies: string[]): boolean {
   return cookies.some(cookie => cookie.startsWith('connect.sid='));
 }
 
-/**
- * The href of the last service-navigation item — the one that swaps between sign in and
- * the account. Matching on the href rather than the label, because govuk-frontend renders
- * the label on its own line with surrounding whitespace.
- */
+// Matches the href, not the label, because govuk-frontend wraps the label in whitespace.
 function navItem(html: string): string | undefined {
   const links = [...html.matchAll(/govuk-service-navigation__link" href="([^"]+)"/g)];
   return links.at(-1)?.[1];

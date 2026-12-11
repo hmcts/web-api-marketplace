@@ -1,4 +1,3 @@
-# The route tests: the app with Entra and the service stubbed.
 name: Route tests
 
 on:

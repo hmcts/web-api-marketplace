@@ -24,7 +24,6 @@ beforeAll(async () => {
 
 afterAll(() => entra.close());
 
-/** Back from Entra, in a browser whose session started this sign in. */
 const backFromEntra = (query: Record<string, string>, session: Record<string, unknown> = { entraSignIn: STARTED }) =>
   anonymous({ query, session });
 

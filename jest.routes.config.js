@@ -9,7 +9,6 @@ module.exports = {
   },
   // jose is published as ES modules only, which Jest cannot load untransformed.
   transformIgnorePatterns: ['/node_modules/(?!chai|uuid|jose)'],
-  // The shared journey harness is a helper, not a suite — testRegex would otherwise pick
-  // it up and fail it for containing no tests.
+  // The shared journey harness has no tests, so testRegex would otherwise fail it.
   modulePathIgnorePatterns: ['<rootDir>/src/test/routes/helpers'],
 };

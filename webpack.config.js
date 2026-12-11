@@ -16,9 +16,7 @@ module.exports = {
     cookies: path.resolve(sourcePath, 'cookie-preferences.ts'),
   },
   mode: devMode ? 'development' : 'production',
-  // Webpack's development default is an eval-based devtool, which requires 'unsafe-eval'
-  // in the CSP. Use a plain source map so dev runs under the same script-src policy as
-  // production, and CSP problems surface locally rather than after deployment.
+  // A plain source map, not eval, so dev runs under production's CSP without 'unsafe-eval'.
   devtool: devMode ? 'source-map' : false,
   module: {
     rules: [
