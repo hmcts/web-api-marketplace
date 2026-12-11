@@ -3,11 +3,11 @@ FROM hmctsprod.azurecr.io/base/node:22-alpine AS base
 USER root
 RUN corepack enable
 WORKDIR /opt/app
-RUN chown -R 65532:65532 /opt/app
-COPY --chown=65532:65532 . .
+RUN chown -R hmcts:hmcts /opt/app
+COPY --chown=hmcts:hmcts . .
 ENV HOME=/tmp
 ENV COREPACK_HOME=/tmp/.corepack
-USER 65532:65532
+USER hmcts
 
 # ---- Build image ----
 FROM base AS build
@@ -23,6 +23,6 @@ RUN YARN_ENABLE_SCRIPTS=false yarn workspaces focus --production \
 # ---- Runtime image ----
 # A fresh stage, so the test and build tools aren't left in a lower layer of the image
 FROM base AS runtime
-COPY --from=production-dependencies --chown=65532:65532 /opt/app /opt/app
+COPY --from=production-dependencies --chown=hmcts:hmcts /opt/app /opt/app
 RUN rm -rf webpack/ webpack.config.js
 EXPOSE 3344

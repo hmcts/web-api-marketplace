@@ -113,6 +113,7 @@ interface StubProductionRequest {
   dataCombined?: string;
   dataCombinedDescription?: string;
   proposedOutputs?: string;
+  decisionMessage?: string;
 }
 
 interface StubApplication {
@@ -141,10 +142,14 @@ export interface StubMarketplace {
 
 type Json = (status: number, body?: unknown) => void;
 
+const DECISIONS = ['IN_REVIEW', 'MORE_INFORMATION_NEEDED', 'APPROVED', 'DECLINED'];
+const NEEDS_A_MESSAGE = ['MORE_INFORMATION_NEEDED', 'DECLINED'];
+
 /** `knownUsers` are the ids /session gave each object id. */
 export function stubMarketplace(knownUsers: () => Map<string, number>): {
   state: StubMarketplace;
   handle: (method: string, path: string, requestingUserId: string | undefined, body: string, json: Json) => boolean;
+  handleAdmin: (method: string, path: string, body: string, json: Json) => boolean;
 } {
   const applications = new Map<string, StubApplication>();
   const productionRequests = new Map<string, StubProductionRequest>();
@@ -200,6 +205,21 @@ export function stubMarketplace(knownUsers: () => Map<string, number>): {
     dataCombined: request.dataCombined,
     dataCombinedDescription: request.dataCombinedDescription,
     proposedOutputs: request.proposedOutputs,
+  });
+
+  /** An admin reads every request, with the requester and the APIs the consumer view leaves out. */
+  const adminSummary = (request: StubProductionRequest) => ({
+    ...summary(request),
+    applicationId: applications.has(request.clientId) ? request.clientId : null,
+    organisation: request.organisation,
+  });
+
+  const adminDetail = (request: StubProductionRequest) => ({
+    ...detail(request),
+    applicationId: applications.has(request.clientId) ? request.clientId : null,
+    requester: null,
+    apis: [],
+    decisionMessage: request.decisionMessage ?? null,
   });
 
   const REFERENCE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -270,6 +290,45 @@ export function stubMarketplace(knownUsers: () => Map<string, number>): {
       productionRequests.set(stored.reference, stored);
       json(201, summary(stored));
     }
+  }
+
+  function decideProductionRequest(request: StubProductionRequest, body: string, json: Json): void {
+    const sent = JSON.parse(body || '{}') as Record<string, unknown>;
+    const decision = String(sent.decision ?? '');
+    const message = String(sent.message ?? '').trim();
+
+    if (!DECISIONS.includes(decision)) {
+      json(400, { error: 'Decision must be IN_REVIEW, MORE_INFORMATION_NEEDED, APPROVED or DECLINED.' });
+    } else if (NEEDS_A_MESSAGE.includes(decision) && !message) {
+      json(400, { error: 'Tell the requester what you need or why you turned them down.' });
+    } else {
+      request.status = decision;
+      request.decisionMessage = message || undefined;
+      json(200, adminDetail(request));
+    }
+  }
+
+  /** The /admin production request endpoints, which read every request rather than one owner's. */
+  function handleAdmin(method: string, path: string, body: string, json: Json): boolean {
+    const adminPath = /^\/admin\/production-requests(?:\/([^/]+))?(\/decision)?$/.exec(path);
+    if (!adminPath) {
+      return false;
+    }
+    const [, reference, decision] = adminPath;
+    const found = reference ? productionRequests.get(decodeURIComponent(reference)) : undefined;
+
+    if (!reference && method === 'GET') {
+      json(200, [...productionRequests.values()].map(adminSummary));
+    } else if (!found) {
+      json(404, { error: `No request with reference ${reference}.` });
+    } else if (!decision && method === 'GET') {
+      json(200, adminDetail(found));
+    } else if (decision && method === 'POST') {
+      decideProductionRequest(found, body, json);
+    } else {
+      return false;
+    }
+    return true;
   }
 
   function handle(
@@ -469,5 +528,5 @@ export function stubMarketplace(knownUsers: () => Map<string, number>): {
     return false;
   }
 
-  return { state, handle };
+  return { state, handle, handleAdmin };
 }
