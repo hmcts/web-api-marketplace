@@ -246,6 +246,86 @@ describe('Applications', () => {
       expect(listed.apis.map(api => api.shortCode)).toEqual(['one']);
     });
 
+    const SUBSCRIBED = {
+      shortCode: 'slc',
+      title: 'Scheduling and Listing',
+      productId: 'cp-crime-schedulingandlisting',
+      subscriptionName: 'amp-user001-case-viewer-slc',
+      subscribedAt: '2026-10-15T12:01:00',
+    };
+
+    test('the_apis_and_access_should_come_from_the_backend_when_it_sends_them', async () => {
+      answer({ 'GET /applications': () => ok([{ ...BACKEND_APP, apis: [SUBSCRIBED], accessGranted: true }]) });
+
+      const [listed] = await listApplications(OWNER);
+
+      expect(listed.apis).toEqual([
+        {
+          shortCode: 'slc',
+          apiTitle: 'Scheduling and Listing',
+          publisherId: 'cp-crime-schedulingandlisting',
+          subscriptionName: 'amp-user001-case-viewer-slc',
+          subscribedAt: '2026-10-15T12:01:00',
+        },
+      ]);
+      expect(listed.accessGranted).toBe(true);
+    });
+
+    test('the_apis_should_still_be_listed_once_what_was_kept_here_is_lost', async () => {
+      useDataStore(new MemoryStore());
+      answer({ 'GET /applications/*': () => ok({ ...BACKEND_APP, apis: [SUBSCRIBED], accessGranted: false }) });
+
+      const read = await getApplication(OWNER, BACKEND_APP.clientId);
+
+      expect(read?.apis.map(api => api.subscriptionName)).toEqual(['amp-user001-case-viewer-slc']);
+      expect(read?.accessGranted).toBe(false);
+    });
+
+    test('a_grant_remembered_here_should_count_while_the_backend_has_no_record_of_it', async () => {
+      answer({
+        'POST /applications/*': () => ok(),
+        'GET /applications/*': () => ok({ ...BACKEND_APP, apis: [SUBSCRIBED], accessGranted: false }),
+      });
+      const before = await getApplication(OWNER, BACKEND_APP.clientId);
+      await grantAccess(OWNER, before as Application);
+
+      expect((await getApplication(OWNER, BACKEND_APP.clientId))?.accessGranted).toBe(true);
+    });
+
+    test('the_apis_kept_here_should_be_used_while_the_backend_sends_none', async () => {
+      answer({
+        'POST /applications': () => ok({ ...BACKEND_APP, clientSecret: 's' }),
+        'POST /apim/subscription-keys': () => ok({ primaryKey: 'k' }),
+        'GET /applications/*': () => ok(BACKEND_APP),
+      });
+      await createApplication(OWNER, { name: 'Case Viewer', apis: ['one'] }, CATALOGUE);
+
+      expect((await getApplication(OWNER, BACKEND_APP.clientId))?.apis.map(api => api.shortCode)).toEqual(['one']);
+    });
+
+    test('a_store_that_cannot_be_read_should_not_hide_the_apis_the_backend_sent', async () => {
+      const broken = new MemoryStore();
+      jest.spyOn(broken, 'get').mockRejectedValue(new Error('The client is closed'));
+      useDataStore(broken);
+      answer({ 'GET /applications': () => ok([{ ...BACKEND_APP, apis: [SUBSCRIBED], accessGranted: true }]) });
+
+      const [listed] = await listApplications(OWNER);
+
+      expect(listed.apis.map(api => api.shortCode)).toEqual(['slc']);
+      expect(listed.accessGranted).toBe(true);
+    });
+
+    test('an_api_the_backend_sends_without_a_title_should_be_shown_by_its_short_code', async () => {
+      const { title, ...untitled } = SUBSCRIBED;
+      answer({ 'GET /applications': () => ok([{ ...BACKEND_APP, apis: [untitled] }]) });
+
+      const [listed] = await listApplications(OWNER);
+
+      expect(title).toBeDefined();
+      expect(listed.apis[0].apiTitle).toBe('slc');
+      expect(listed.accessGranted).toBe(false);
+    });
+
     test('the_tenant_should_come_from_the_backend_and_be_empty_while_it_sends_none', async () => {
       const { tenantId, ...withoutTenant } = BACKEND_APP;
       answer({ 'GET /applications': () => ok([BACKEND_APP, { ...withoutTenant, clientId: 'other' }]) });
