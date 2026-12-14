@@ -106,7 +106,6 @@ describe('application-create bundle', () => {
     submit(form);
 
     expect(button()?.getAttribute('aria-disabled')).toBe('true');
-    expect(button()?.classList.contains('govuk-button--disabled')).toBe(true);
   });
 
   test('coming_back_to_the_page_should_offer_the_button_again', () => {

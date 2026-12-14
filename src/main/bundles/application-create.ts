@@ -49,14 +49,12 @@ function buttons(form: HTMLFormElement): HTMLElement[] {
 function holdButtons(form: HTMLFormElement): void {
   buttons(form).forEach(button => {
     button.setAttribute('aria-disabled', 'true');
-    button.classList.add('govuk-button--disabled');
   });
 }
 
 function releaseButtons(form: HTMLFormElement): void {
   buttons(form).forEach(button => {
     button.removeAttribute('aria-disabled');
-    button.classList.remove('govuk-button--disabled');
   });
 }
 
