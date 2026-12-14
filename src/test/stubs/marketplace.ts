@@ -116,6 +116,17 @@ interface StubProductionRequest {
   decisionMessage?: string;
 }
 
+interface StubSubscription {
+  productId: string;
+  displayName: string;
+  primaryKey: string;
+  clientId: string;
+  shortCode: string;
+  title: string;
+  subscribedAt: string;
+  roleGranted: boolean;
+}
+
 interface StubApplication {
   owner: string;
   clientId: string;
@@ -130,7 +141,7 @@ interface StubApplication {
 export interface StubMarketplace {
   applications: Map<string, StubApplication>;
   productionRequests: Map<string, StubProductionRequest>;
-  subscriptions: Map<string, { productId: string; displayName: string; primaryKey: string }>;
+  subscriptions: Map<string, StubSubscription>;
   /** The next n role grants answer 404, as Entra does for a service principal seconds old. */
   roleNotAssignableFor(times: number): void;
   /** Role grants answer this status, as Graph does when a permission is missing. */
@@ -153,7 +164,7 @@ export function stubMarketplace(knownUsers: () => Map<string, number>): {
 } {
   const applications = new Map<string, StubApplication>();
   const productionRequests = new Map<string, StubProductionRequest>();
-  const subscriptions = new Map<string, { productId: string; displayName: string; primaryKey: string }>();
+  const subscriptions = new Map<string, StubSubscription>();
   let notAssignable = 0;
   let refuseRolesWith: number | undefined;
   let failSubscriptionsWith: number | undefined;
@@ -175,6 +186,10 @@ export function stubMarketplace(knownUsers: () => Map<string, number>): {
     },
   };
 
+  const subscribedTo = (clientId: string) =>
+    [...subscriptions.entries()].filter(([, subscription]) => subscription.clientId === clientId);
+
+  // As the backend does: the application's APIs from its subscriptions, and access once every one has its role.
   const view = ({ clientId, name, appname, secretHint, secretExpiresAt, createdAt }: StubApplication) => ({
     clientId,
     tenantId: STUB_TENANT_ID,
@@ -183,6 +198,14 @@ export function stubMarketplace(knownUsers: () => Map<string, number>): {
     secretHint,
     secretExpiresAt,
     createdAt,
+    apis: subscribedTo(clientId).map(([subscriptionName, subscription]) => ({
+      shortCode: subscription.shortCode,
+      title: subscription.title,
+      productId: subscription.productId,
+      subscriptionName,
+      subscribedAt: subscription.subscribedAt,
+    })),
+    accessGranted: subscribedTo(clientId).every(([, subscription]) => subscription.roleGranted),
   });
 
   const summary = (request: StubProductionRequest) => ({
@@ -393,6 +416,9 @@ export function stubMarketplace(knownUsers: () => Map<string, number>): {
             json(404, { error: `No API with short code ${shortCode}.` });
           } else {
             mine.roles.push(api.role);
+            subscribedTo(mine.clientId)
+              .filter(([, subscription]) => subscription.shortCode === shortCode)
+              .forEach(([, subscription]) => (subscription.roleGranted = true));
             json(204);
           }
         }
@@ -504,6 +530,11 @@ export function stubMarketplace(knownUsers: () => Map<string, number>): {
             productId: api.productId,
             displayName: application.name,
             primaryKey,
+            clientId: application.clientId,
+            shortCode: request.shortCode,
+            title: api.title,
+            subscribedAt: new Date().toISOString(),
+            roleGranted: false,
           });
           json(201, {
             shortCode: request.shortCode,

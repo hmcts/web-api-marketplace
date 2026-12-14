@@ -2,14 +2,11 @@ import axios, { AxiosRequestConfig } from 'axios';
 import config from 'config';
 
 import { Logger } from '../modules/logging';
-import { dataStore } from '../modules/store';
 
 import { CatalogueApi } from './ApiCatalogue';
 import { authHeaders } from './BackendAuth';
 import { SignedInUser } from './SignIn';
 import { FieldError } from './answers';
-
-// The backend does not yet hold an application's subscriptions or whether its role is granted.
 
 const logger = Logger.getLogger('applications');
 
@@ -80,6 +77,16 @@ interface BackendApplication {
   secretExpiresAt?: string;
   createdAt?: string;
   clientSecret?: string;
+  apis: BackendSubscribedApi[];
+  accessGranted: boolean;
+}
+
+interface BackendSubscribedApi {
+  shortCode: string;
+  title: string;
+  productId: string;
+  subscriptionName: string;
+  subscribedAt: string;
 }
 
 interface BackendSubscription {
@@ -93,8 +100,6 @@ interface Links {
   apis: ApiSubscription[];
   accessGranted: boolean;
 }
-
-const linksKey = (clientId: string) => `application:${clientId}`;
 
 export function maskSecret(hint: string): string {
   return `${hint}****`;
@@ -119,12 +124,12 @@ export function limitReached(held: number): string | undefined {
 
 export async function listApplications(owner: Owner): Promise<Application[]> {
   const found = await callBackend<BackendApplication[]>(owner, { method: 'GET', url: '/applications' });
-  return Promise.all(found.map(withLinks));
+  return found.map(fromBackend);
 }
 
 export async function getApplication(owner: Owner, clientId: string): Promise<Application | undefined> {
   try {
-    return await withLinks(
+    return fromBackend(
       await callBackend<BackendApplication>(owner, {
         method: 'GET',
         url: `/applications/${encodeURIComponent(clientId)}`,
@@ -200,7 +205,6 @@ export async function createApplication(
     }
   }
 
-  await saveLinks(created.clientId, { apis, accessGranted: false });
   return {
     application: toApplication(created, { apis, accessGranted: false }),
     clientSecret: created.clientSecret ?? '',
@@ -231,7 +235,6 @@ export async function grantAccess(owner: Owner, application: Application): Promi
     }
     throw error;
   }
-  await saveLinks(application.clientId, { apis: application.apis, accessGranted: true });
   return { state: 'granted' };
 }
 
@@ -249,7 +252,6 @@ export async function setApis(
 ): Promise<ApiChanges> {
   const current = application.apis.map(api => api.shortCode);
   const changes: ApiChanges = { added: [], removed: [], failed: [] };
-  let apis = [...application.apis];
 
   for (const subscription of application.apis.filter(api => !selected.includes(api.shortCode))) {
     try {
@@ -257,7 +259,6 @@ export async function setApis(
       if (application.accessGranted) {
         await revokeRole(owner, application.clientId, subscription.shortCode); // NOSONAR given the replication pains with Entra, leave this sequential
       }
-      apis = apis.filter(api => api !== subscription);
       changes.removed.push(subscription.shortCode);
     } catch (error) {
       logger.error(`Could not remove ${subscription.shortCode}: ${(error as Error).message}`);
@@ -266,7 +267,7 @@ export async function setApis(
   }
   for (const shortCode of selected.filter(code => !current.includes(code))) {
     try {
-      apis.push((await subscribe(owner, application.clientId, shortCode, catalogue)).subscription);
+      await subscribe(owner, application.clientId, shortCode, catalogue); // NOSONAR each API's role is granted after its own subscription, so leave this sequential
       // An application still waiting on Set up gets every role at once when it is pressed.
       if (application.accessGranted) {
         await grantRole(owner, application.clientId, shortCode); // NOSONAR given the replication pains with Entra, leave this sequential
@@ -278,7 +279,6 @@ export async function setApis(
     }
   }
 
-  await saveLinks(application.clientId, { apis, accessGranted: application.accessGranted });
   return changes;
 }
 
@@ -319,7 +319,6 @@ export async function deleteApplication(owner: Owner, application: Application):
       DELETE_TIMEOUT_MS
     )
   );
-  await dataStore().delete(linksKey(application.clientId));
 }
 
 async function subscribe(
@@ -398,9 +397,17 @@ export async function callBackend<T = unknown>(owner: Owner, request: AxiosReque
   }
 }
 
-async function withLinks(found: BackendApplication): Promise<Application> {
-  const links = (await dataStore().get<Links>(linksKey(found.clientId))) ?? { apis: [], accessGranted: false };
-  return toApplication(found, links);
+function fromBackend(found: BackendApplication): Application {
+  return toApplication(found, {
+    apis: found.apis.map(api => ({
+      shortCode: api.shortCode,
+      apiTitle: api.title,
+      publisherId: api.productId,
+      subscriptionName: api.subscriptionName,
+      subscribedAt: api.subscribedAt,
+    })),
+    accessGranted: found.accessGranted,
+  });
 }
 
 function toApplication(found: BackendApplication, links: Links): Application {
@@ -415,10 +422,6 @@ function toApplication(found: BackendApplication, links: Links): Application {
     apis: links.apis,
     accessGranted: links.accessGranted,
   };
-}
-
-async function saveLinks(clientId: string, links: Links): Promise<void> {
-  await dataStore().set(linksKey(clientId), links);
 }
 
 function titleOf(shortCode: string, catalogue: CatalogueApi[]): string {
