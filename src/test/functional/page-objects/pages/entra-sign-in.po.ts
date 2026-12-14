@@ -1,10 +1,5 @@
 import { Locator, Page, expect } from '@playwright/test';
 
-/**
- * Microsoft Entra External ID's own sign-in pages (<tenant>.ciamlogin.com), where the app sends a
- * browser to sign in outside local runs and the stack journeys. Email first, then password, then
- * the "Stay signed in?" prompt where Entra shows it.
- */
 export class EntraSignInPage {
   public readonly email: Locator;
   public readonly next: Locator;

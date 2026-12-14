@@ -1,7 +1,6 @@
 const MESSAGE = 'Creating your application. This can take up to a minute';
 const DOTS_MS = 500;
 
-/** Says the create is running: Entra and APIM take several seconds, and the page is silent until they answer. */
 export function reportCreateInProgress(
   form: HTMLFormElement,
   every: (run: () => void, ms: number) => unknown = setInterval
@@ -17,7 +16,7 @@ export function reportCreateInProgress(
     message.textContent = MESSAGE;
     status.hidden = false;
 
-    if (stillWanted()) {
+    if (prefersReducedMotion()) {
       dots.textContent = '...';
       return;
     }
@@ -26,8 +25,7 @@ export function reportCreateInProgress(
   });
 }
 
-/** Whether the reader has asked for as little movement as possible. */
-function stillWanted(): boolean {
+function prefersReducedMotion(): boolean {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 }
 

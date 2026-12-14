@@ -4,7 +4,6 @@ import { assertEntraConfigured } from '../../../main/modules/entra/config';
 import { loadEntraClientSecret, secretClientFor, vaultUrlFor } from '../../../main/modules/entra/secret';
 import { withCleanEnv } from '../helpers/env';
 
-/** A key vault holding the given secrets, recording which vault and secret were asked for. */
 const fakeVault = (secrets: Record<string, string>) => {
   const asked: { vaultUrl: string; name: string }[] = [];
   const factory = (vaultUrl: string) => ({

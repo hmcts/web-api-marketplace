@@ -7,39 +7,25 @@ import { entraConfig } from '../modules/entra/config';
 // A slow Entra fails the request quickly, so the caller can ask the user to sign in again.
 const ENTRA_TIMEOUT_MS = 5_000;
 
-/**
- * Everything that talks to Microsoft Entra External ID, kept away from the routing.
- *
- * The browser carries a single-use authorization code, never
- * a token; this service swaps the code for an ID token server to server, with the client
- * secret and PKCE verifier; and nothing in that token is believed until its signature and
- * claims have been checked. Entra hosts the sign-in, create-account and password-reset pages,
- * so no password ever reaches this service.
- */
+// Entra hosts the sign-in pages, so no password ever reaches this service.
 
-/** Who Entra says signed in. `oid` is the one to key our records on: it never changes. */
+// `oid` is the key for our records: it never changes.
 export interface EntraClaims {
   oid: string;
   email?: string;
   name?: string;
-  /**
-   * App roles this person holds on this app registration, assigned to them in the directory.
-   * Absent when they hold none, which is every ordinary user.
-   */
+  // Absent when the person holds no roles, which is every ordinary user.
   roles?: string[];
 }
 
-/**
- * What a sign in may ask Entra for: `login` shows its form even when the browser already
- * has a session there, and `create` opens on the create-account form.
- */
+// `login` forces the form even with an Entra session; `create` opens on create-account.
 export type EntraPrompt = 'login' | 'create';
 
 export function isEntraPrompt(value: unknown): value is EntraPrompt {
   return value === 'login' || value === 'create';
 }
 
-/** PKCE (RFC 7636): the verifier stays in the session, only its SHA-256 goes to Entra. */
+// PKCE (RFC 7636): the verifier stays in the session, only its SHA-256 goes to Entra.
 export interface Pkce {
   verifier: string;
   challenge: string;
@@ -54,10 +40,7 @@ export function pkceChallenge(verifier: string): string {
   return crypto.createHash('sha256').update(verifier).digest('base64url');
 }
 
-/**
- * The address to send the browser to. response_type=code is the whole security design:
- * the browser carries a single-use authorization code, never a token.
- */
+// response_type=code: the browser only ever carries a single-use code, never a token.
 export function authorizeUrl(state: string, nonce: string, codeChallenge: string, prompt?: EntraPrompt): string {
   const url = new URL(entraConfig.authorizeEndpoint);
   url.searchParams.set('client_id', entraConfig.clientId);
@@ -75,10 +58,9 @@ export function authorizeUrl(state: string, nonce: string, codeChallenge: string
   return url.toString();
 }
 
-/** The back channel: this service to Microsoft, with the client secret and PKCE verifier. */
 export interface ExchangedTokens {
   idToken: string;
-  /** Present when the tenant honoured offline_access. Rotated on every refresh. */
+  // Present when the tenant honours offline_access; rotated on every refresh.
   refreshToken?: string;
 }
 
@@ -91,23 +73,7 @@ export async function exchangeCodeForTokens(code: string, codeVerifier: string):
   });
 }
 
-/**
- * Verifies the ID token and reads the claims out of it. Nothing in the token is believed
- * until all of this has passed:
- *
- *   signature  made by one of the tenant's published keys (looked up by the token's `kid`)
- *   alg        RS256 only - never what the token's own header asks for, which is how
- *              `alg: none` and HS256 key-confusion forgeries get through
- *   iss        this tenant, as its discovery document names it
- *   aud        this app's client ID - a token issued to some other app is not for us
- *   exp, nbf   in date, with a minute of clock skew allowed
- *   nonce      the one this browser was given when sign in started, so a token from
- *              another sign in cannot be replayed into this one
- *
- * It arrived over TLS from the token endpoint, so the signature is arguably belt and
- * braces here (OIDC Core 3.1.3.7 allows TLS in its place). It is checked anyway: it costs
- * nothing once the keys are cached, and it means this is safe wherever the token came from.
- */
+// RS256 only: trusting the header's alg lets `alg: none` and HS256 key-confusion forgeries in.
 export async function verifiedClaims(idToken: string, expectedNonce: string | undefined): Promise<EntraClaims> {
   const payload = await verifiedPayload(idToken);
 
@@ -117,11 +83,7 @@ export async function verifiedClaims(idToken: string, expectedNonce: string | un
   return claimsFrom(payload);
 }
 
-/**
- * A refreshed token, which no sign in is waiting for and so carries no nonce of ours. The nonce
- * guards against a token from another sign in being replayed into this browser; a refresh is a
- * server-to-server call made with our own client secret, so there is nothing to replay.
- */
+// No nonce check: a refresh is server to server, so there is no sign in to replay into.
 export async function refreshedClaims(idToken: string): Promise<EntraClaims> {
   return claimsFrom(await verifiedPayload(idToken));
 }
@@ -152,7 +114,7 @@ function claimsFrom(payload: JWTPayload): EntraClaims {
   };
 }
 
-/** When a token already verified above stops being good for anything, in epoch seconds. */
+// Only for a token already verified, so decoding without verifying is safe.
 export function expiryOf(idToken: string): number | undefined {
   try {
     return decodeJwt(idToken).exp;
@@ -161,18 +123,11 @@ export function expiryOf(idToken: string): number | undefined {
   }
 }
 
-/**
- * Trades the refresh token for a fresh ID token. Entra rotates refresh tokens, so the one that
- * comes back replaces the one spent - drop it and the next refresh has nothing to spend.
- */
+// Entra rotates refresh tokens, so the returned one must replace the one spent.
 export async function refreshTokens(refreshToken: string): Promise<ExchangedTokens> {
   return tokensFrom({ refresh_token: refreshToken, grant_type: 'refresh_token' });
 }
 
-/**
- * The tenant's token endpoint, for whichever grant is being spent. The client credentials and
- * the scope are the same either way, so only the grant and what it carries differ.
- */
 async function tokensFrom(grant: Record<string, string>): Promise<ExchangedTokens> {
   const response = await fetch(entraConfig.tokenEndpoint, {
     method: 'POST',
@@ -193,18 +148,13 @@ async function tokensFrom(grant: Record<string, string>): Promise<ExchangedToken
   };
 
   if (!response.ok || !body.id_token) {
-    // Entra's error code and description, never the request: that carried the secret and the
-    // credential being spent.
+    // Never include the request in the error: it carries the secret and the credential.
     throw new Error(`${response.status} ${body.error ?? 'no id_token'}: ${body.error_description ?? ''}`.trim());
   }
   return { idToken: body.id_token, refreshToken: body.refresh_token };
 }
 
-/**
- * App roles arrive as an array of strings, or not at all. Anything else is treated as nothing
- * rather than coerced: this claim decides who may use the admin screens, and it has come out of a
- * token verified above, so the only sensible answer to a surprising shape is no roles.
- */
+// Any unexpected shape means no roles: this claim gates the admin screens.
 function rolesIn(claim: unknown): string[] | undefined {
   if (!Array.isArray(claim)) {
     return undefined;
@@ -213,14 +163,7 @@ function rolesIn(claim: unknown): string[] | undefined {
   return roles.length ? roles : undefined;
 }
 
-/**
- * Where to send the browser to sign out of Entra too. Destroying our session alone would
- * leave the Entra one in place, and the next "Sign in" would go straight through as the
- * same person without asking.
- *
- * Falls back to the home page if the tenant cannot be reached, or sign in is switched off:
- * the user is signed out of this service regardless, which is the part that matters most.
- */
+// Signs out of Entra too, or the next sign in goes straight through as the same person.
 export async function logoutUrl(): Promise<string> {
   if (!entraConfig.enabled) {
     return '/';
@@ -244,17 +187,12 @@ interface Tenant {
   endSessionEndpoint?: string;
 }
 
-/**
- * The tenant's issuer, signing keys and sign-out address, fetched once from its discovery
- * document. The key set is jose's remote JWKS, which caches the keys and refetches when a
- * token names a `kid` it has not seen - which is what happens when Entra rotates them. A
- * failed fetch is not cached, so the next sign in tries again.
- */
+// The JWKS refetches on an unseen `kid` (key rotation); a failed discovery fetch is not cached.
 let tenantPromise: Promise<Tenant> | undefined;
 let tenantFrom: string | undefined;
 
 function tenant(): Promise<Tenant> {
-  // A different discovery address means a different tenant, so what was cached is not it.
+  // A different discovery address is a different tenant.
   if (tenantFrom !== entraConfig.discoveryEndpoint) {
     tenantPromise = undefined;
     tenantFrom = entraConfig.discoveryEndpoint;

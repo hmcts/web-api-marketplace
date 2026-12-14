@@ -203,8 +203,7 @@ describe('Entra', () => {
     });
 
     test('a_deployed_environment_without_its_own_tenant_should_refuse_to_start', () => {
-      // Tests run outside development, as a deployment does, so there is no sandbox to fall
-      // back to: a setting left unset must be named rather than quietly defaulted.
+      // Tests run outside development, so an unset setting must be named rather than defaulted.
       const clientId = process.env.ENTRA_CLIENT_ID;
       const tokenEndpoint = process.env.ENTRA_TOKEN_ENDPOINT;
       delete process.env.ENTRA_CLIENT_ID;

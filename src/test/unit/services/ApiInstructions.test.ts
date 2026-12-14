@@ -12,7 +12,7 @@ const mockedApi = getCatalogueApi as jest.MockedFunction<typeof getCatalogueApi>
 const SLC_SHORT_CODE = 'slc';
 const RCC_SHORT_CODE = 'rcc';
 
-/** Each API's own Entra resource application, which the catalogue holds against it. */
+// Each API's own Entra resource application, as the catalogue holds it.
 const SLC_APP_ID = 'c4c8974c-2800-4fe6-964f-dcd4c0820507';
 const RCC_APP_ID = '97c20454-55c1-45b0-88cd-268db572f615';
 

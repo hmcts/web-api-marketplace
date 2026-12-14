@@ -33,7 +33,7 @@ import { FieldError, toAnswerList, toAnswerText } from '../services/answers';
 
 const logger = Logger.getLogger('applications');
 
-/** The client secret exists only in the response to creating the application, so it is shown on that page alone. */
+// The secret exists only in the create response, so it is shown on that page alone.
 @route('/account/applications')
 export default class ApplicationsController {
   @GET()
@@ -205,8 +205,6 @@ export default class ApplicationsController {
     req.session.save(() => res.render('applications/new/confirmation', { ...created, ...this.accessData() }));
   }
 
-  // --------------------------------------------------------------- one application
-
   @route('/:id')
   @GET()
   public async detail(req: AppRequest, res: Response, next: NextFunction): Promise<void> {
@@ -371,7 +369,7 @@ export default class ApplicationsController {
     req.session.save(() => res.redirect(`/account/applications/${application.id}/secret/new`));
   }
 
-  /** Redirected to, so a reload never repeats the POST, and the secret is read out of the session once. */
+  // Redirected to, so a reload never repeats the POST and the secret is read once.
   @route('/:id/secret/new')
   @GET()
   public async newSecret(req: AppRequest, res: Response, next: NextFunction): Promise<void> {
@@ -426,8 +424,6 @@ export default class ApplicationsController {
     req.session.save(() => res.redirect('/account/applications'));
   }
 
-  // ---------------------------------------------------------------------- helpers
-
   private owner(req: AppRequest): Owner {
     return ownerOf(req.session.user as SignedInUser, req.session.idToken);
   }
@@ -468,7 +464,7 @@ export default class ApplicationsController {
     req.session.save(() => res.redirect('/account/applications'));
   }
 
-  /** Whether a delete that reported a failure took effect anyway, as when the request was sent twice. */
+  // A delete that reported failure may still have taken effect, e.g. when sent twice.
   private async isGone(req: AppRequest, application: Application): Promise<boolean> {
     try {
       return (await getApplication(this.owner(req), application.clientId)) === undefined;
@@ -511,7 +507,6 @@ export default class ApplicationsController {
     return { draft, errors, errorFor: Object.fromEntries(errors.map(error => [error.name, error.text])) };
   }
 
-  /** The catalogue, keeping any API an application already has: see includingSubscribed. */
   private async listed(subscribed: { shortCode: string; apiTitle: string }[] = []): Promise<CatalogueApi[]> {
     return includingSubscribed(await getCatalogueApis(), subscribed);
   }

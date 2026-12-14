@@ -35,7 +35,6 @@ const STORED = {
   proposedOutputs: 'A weekly outcomes report.',
 };
 
-/** A request made since the form began asking the triage questions. */
 const TRIAGED = {
   ...STORED,
   proposedOutputs: undefined,
@@ -459,8 +458,7 @@ describe('ProductionCredentialsController', () => {
     expect(res.view).toBe('production-credentials/view');
     expect(res.data?.status).toBe('Submitted');
 
-    // The backend answers 404 for a reference that is not this user's, and for one that
-    // does not exist. Both arrive here as undefined and fall through to not found.
+    // The backend answers 404 alike for another user's reference and for a missing one.
     (getProductionRequest as jest.Mock).mockResolvedValue(undefined);
     await controller().view(asUser({ params: { reference: 'AMP-SOMEONE1' } }), mockResponse(), next);
     await controller().view(asUser({ params: { reference: 'AMP-00000000' } }), mockResponse(), next);
@@ -477,7 +475,6 @@ describe('ProductionCredentialsController', () => {
     const valueFor = (key: string) => rows.find(row => row.key === key)?.value;
     expect(valueFor('Application')).toBe('Tracker');
     expect(valueFor('Team name (and organisation if external to HMCTS?)')).toBe('Analytical Engines Ltd');
-    // Stored values become their labels, as they do on check answers.
     expect(valueFor('Expected call volume')).toBe('Medium');
     expect(valueFor('Go-live date')).toBe('1 April 2027');
     expect(valueFor('Data request')).toBe('Hearing outcomes for listed cases.');

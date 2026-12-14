@@ -3,10 +3,7 @@ import { Response } from 'express';
 
 import { AppRequest } from '../interfaces/AppRequest';
 
-/**
- * Passwords are reset from the "Forgot password?" link on Microsoft Entra's sign-in page,
- * so this goes to sign in. Kept as an address so links and bookmarks still work.
- */
+// Entra's sign-in page handles password resets; kept so old links and bookmarks still work.
 @route('/forgotten-password')
 export default class ForgottenPasswordController {
   @GET()

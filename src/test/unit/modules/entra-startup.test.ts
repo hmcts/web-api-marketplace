@@ -15,7 +15,6 @@ const SETTINGS = [
   'ENTRA_KEY_VAULT_SECRET',
 ];
 
-/** A vault that fails the test if anything asks it for a secret. */
 const untouchableVault = () => ({
   getSecret: () => Promise.reject(new Error('the vault should not have been read')),
 });

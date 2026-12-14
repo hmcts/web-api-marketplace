@@ -11,12 +11,7 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 const logger = Logger.getLogger('csrf');
 
-/**
- * A token per signed-in session, sent back with every form (`_csrf`) and script request
- * (`X-CSRF-Token`) that changes something. Only signed-in requests are checked: every
- * route that changes something already requires sign in, and an attacker gains nothing
- * by forging a request from a browser that is not signed in.
- */
+// Only signed-in requests are checked: every state-changing route already requires sign in.
 export class Csrf {
   public constructor(private readonly enabled: boolean) {}
 
@@ -45,7 +40,6 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction):
   next(Object.assign(new Error('The form has expired. Go back, refresh the page and try again.'), { status: 403 }));
 }
 
-/** The hidden field each POST form carries; `csrfField()` in templates. */
 export function csrfFieldHtml(token: string): string {
   const value = token.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return `<input type="hidden" name="${CSRF_FIELD}" value="${value}">`;

@@ -56,7 +56,7 @@ class TelemetryLogger {
     this.write('error', args);
   }
 
-  /** A log line whose properties also reach App Insights as custom dimensions, so it can be queried by field. */
+  // Properties reach App Insights as custom dimensions, so they can be queried by field.
   public event(level: LogLevel, message: string, properties: Record<string, string>): void {
     this.write(level, [message], properties);
   }

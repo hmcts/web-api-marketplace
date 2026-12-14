@@ -10,28 +10,19 @@ import { Logger } from './modules/logging';
 
 const logger = Logger.getLogger('server');
 
-/**
- * Whichever server is actually listening — https in development, plain http elsewhere.
- *
- * Both are held here because shutdown has to close the one that exists. Holding only the
- * https one meant that in production, where the http branch runs, shutdown closed nothing
- * and never reached process.exit: the service logged "Shutting down application" and then
- * kept listening, surviving Ctrl-C and SIGTERM alike and needing SIGKILL.
- */
+// Either protocol, so shutdown closes whichever server is actually listening.
 let server: http.Server | https.Server | null = null;
 
-/** Set once, so repeated signals do not each schedule their own shutdown. */
+// Set once, so repeated signals do not each schedule their own shutdown.
 let shuttingDown = false;
 
-// used by shutdownCheck in readinessChecks
 app.locals.shutdown = false;
 
 const port: number = parseInt(process.env.PORT || '3344', 10);
 
-/** How long to keep serving after readiness goes down, so load balancers stop sending work. */
+// Keeps serving after readiness goes down, so load balancers stop sending work.
 const DRAIN_MS = 4000;
 
-/** How long to wait for open connections to finish before exiting regardless. */
 const FORCE_EXIT_MS = 10000;
 
 function listen(): void {
@@ -52,7 +43,7 @@ function listen(): void {
   }
 }
 
-// Here rather than in app.ts, so the tests can build the app and point it at a stub tenant.
+// Outside the app, so tests can build it against a stub tenant.
 prepareEntra()
   .then(status => {
     logger.info(status);
@@ -71,7 +62,6 @@ function gracefulShutdownHandler(signal: string) {
   shuttingDown = true;
 
   logger.info(`⚠️ Caught ${signal}, gracefully shutting down. Setting readiness to DOWN`);
-  // stop the server from accepting new connections
   app.locals.shutdown = true;
 
   setTimeout(() => {
@@ -87,9 +77,7 @@ function gracefulShutdownHandler(signal: string) {
       process.exit(0);
     });
 
-    // close() waits for in-flight requests, and a keep-alive connection that never sends
-    // another one would keep it waiting indefinitely. Hang up on idle sockets, then exit
-    // regardless if anything is still holding on.
+    // close() waits on idle keep-alive connections indefinitely.
     server.closeIdleConnections?.();
 
     setTimeout(() => {

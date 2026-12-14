@@ -1,12 +1,6 @@
 import { Response } from 'express';
 
-/**
- * A response that records what a controller did with it, rather than writing anything.
- *
- * Shared because every controller test needs the same thing, and six near-identical copies
- * of it tripped Sonar's duplication threshold. Each field is set only if the controller
- * used it, so asserting that `view` is undefined means nothing was rendered.
- */
+// Each field is set only if used, so an undefined `view` means nothing was rendered.
 export type MockResponse = Response & {
   statusCode?: number;
   view?: string;

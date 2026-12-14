@@ -2,7 +2,7 @@ import { Counter, metrics } from '@opentelemetry/api';
 
 import { Logger } from '../modules/logging';
 
-/** Why a sign in did not start a session. Never carries the code, the token or who it was. */
+// Never carries the code, the token or who it was.
 export type SignInFailureReason =
   | 'cancelled'
   | 'state_mismatch'
@@ -20,7 +20,7 @@ const logger = Logger.getLogger('security');
 let signInFailures: Counter | undefined;
 let signInSuccesses: Counter | undefined;
 
-// Fetched on first use: the App Insights SDK registers the meter provider at start-up, after this module loads.
+// Fetched lazily: the App Insights SDK registers the meter provider after this module loads.
 function signInFailureCounter(): Counter {
   signInFailures ??= metrics
     .getMeter('amp-marketplace-web')
@@ -44,7 +44,6 @@ export function recordSignInFailure(reason: SignInFailureReason): void {
   }
 }
 
-/** With the failures, gives the sign-in success rate. */
 export function recordSignInSuccess(role: 'admin' | 'consumer'): void {
   try {
     signInSuccessCounter().add(1, { role });

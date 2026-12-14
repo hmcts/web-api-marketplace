@@ -1,6 +1,4 @@
-# Runs web's Playwright journeys against web and service started together on the runner, so a
-# change to either that breaks the other fails its PR. A web PR runs against service master;
-# service-api-marketplace calls this workflow so a service PR runs against web master.
+# Runs the journeys against web and service together, so a change breaking either fails its PR.
 name: Stack journeys
 
 on:
@@ -37,7 +35,7 @@ jobs:
     services:
       postgres:
         image: postgres:18-alpine
-        # A database for this run only, reachable only from the runner, so it takes no password
+        # Reachable only from the runner, so it takes no password
         env:
           POSTGRES_DB: marketplace
           POSTGRES_USER: postgres
@@ -83,8 +81,7 @@ jobs:
         working-directory: service
         env:
           ENTRA_BYPASS: 'true'
-          # Admin sign-in against the Entra mock, so the admin pages are tested end to end: the
-          # service verifies the token the web sends, which the mock issued for the web's client.
+          # Admin sign-in uses tokens the Entra mock issues, so admin pages are tested end to end
           ENTRA_TENANT_ID: ${{ env.ENTRA_TENANT }}
           ADMIN_AUTH_AUDIENCE: local-web-api-marketplace
           ADMIN_AUTH_ISSUER: http://localhost:4600/${{ env.ENTRA_TENANT }}

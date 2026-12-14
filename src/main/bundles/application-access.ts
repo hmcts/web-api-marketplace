@@ -2,7 +2,7 @@ type AccessState = { state: 'granted' } | { state: 'pending' } | { state: 'faile
 
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
-/** Retries the role grant, which Entra refuses for a minute or two after the application is created. */
+// Retries, since Entra refuses the role grant for a minute or two after the application is created.
 export async function watchApplicationAccess(
   container: HTMLElement,
   post: (url: string, csrfToken: string) => Promise<AccessState> = postForJson,

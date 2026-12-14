@@ -3,7 +3,6 @@ import { SessionData } from 'express-session';
 import { AppRequest } from '../../../main/interfaces/AppRequest';
 import { mockRequest } from '../mocks/mockRequest';
 
-/** A user signed in through Entra, as the session holds them. */
 export const LOCAL_USER = {
   id: 0,
   userReference: 'user001',
@@ -24,12 +23,10 @@ interface RequestParts {
   session?: Partial<SessionData>;
 }
 
-/** A request from a signed-in local user, with whatever body, params and session it needs. */
 export function asUser(parts: RequestParts = {}): AppRequest {
   return build({ ...parts, session: { user: LOCAL_USER as never, ...parts.session } });
 }
 
-/** A request with no one signed in. */
 export function anonymous(parts: RequestParts = {}): AppRequest {
   return build(parts);
 }

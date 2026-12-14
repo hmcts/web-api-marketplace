@@ -6,8 +6,7 @@ import { config } from './config.utils';
 
 export type TestAccount = 'user' | 'admin';
 
-// Users in docker/entra-mock.json, kept apart from the ones people sign in as by hand. The admin
-// holds the amp_admin app role.
+// Kept apart from the users people sign in as by hand; the admin holds the amp_admin app role.
 const MOCK_USERNAMES: Record<TestAccount, string> = {
   user: 'functional@amp.com',
   admin: 'functional-admin@amp.com',
@@ -15,18 +14,9 @@ const MOCK_USERNAMES: Record<TestAccount, string> = {
 
 type Cookies = Awaited<ReturnType<BrowserContext['cookies']>>;
 
-// One signed-in session per account in each worker. A worker runs its tests one at a time, so no two
-// tests share a session at once, and a session is only signed in again when it has ended.
+// A worker runs its tests one at a time, so each account's session is safe to reuse.
 const sessions = new Map<TestAccount, Cookies>();
 
-/**
- * Signs in as the given test account, through whichever sign-in the environment uses: Entra
- * External ID with the account's real credentials, or the mock's username form. A later test in the
- * same worker reuses that session rather than signing in again, so long as it is still signed in.
- *
- * Skips the calling test where sign in is switched off, or where the environment signs
- * in through Entra but has no credentials for this account.
- */
 export async function signIn(page: Page, account: TestAccount = 'user'): Promise<void> {
   if (await reuseSession(page, account)) {
     return;
@@ -68,7 +58,6 @@ async function reuseSession(page: Page, account: TestAccount): Promise<boolean> 
   return false;
 }
 
-/** The email the given test account signs in with, whichever sign-in the environment uses. */
 export function accountEmail(account: TestAccount): string {
   return config.accounts[account]?.email ?? MOCK_USERNAMES[account];
 }
