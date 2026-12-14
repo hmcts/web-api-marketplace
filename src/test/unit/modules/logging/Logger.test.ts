@@ -94,6 +94,20 @@ describe('Logger', () => {
       });
     });
 
+    test('adds the Front Door reference next to the correlation ID', () => {
+      runWithCorrelationId('abc-123', () => Logger.getLogger('app').info('Application created'), 'fd-ref-1');
+
+      expect(delegateLogger.info).toHaveBeenCalledWith('Application created', {
+        correlationId: 'abc-123',
+        azureRef: 'fd-ref-1',
+      });
+      expect(trackTrace).toHaveBeenCalledWith({
+        message: 'Application created',
+        severity: 'Information',
+        properties: { loggerName: 'app', correlationId: 'abc-123', azureRef: 'fd-ref-1' },
+      });
+    });
+
     test('merges into existing metadata rather than adding a second object', () => {
       const details = { status: 409 };
 
