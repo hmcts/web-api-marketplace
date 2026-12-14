@@ -83,10 +83,10 @@ interface BackendApplication {
 
 interface BackendSubscribedApi {
   shortCode: string;
-  title?: string;
-  productId?: string;
+  title: string;
+  productId: string;
   subscriptionName: string;
-  subscribedAt?: string;
+  subscribedAt: string;
 }
 
 interface BackendSubscription {
@@ -401,10 +401,10 @@ function fromBackend(found: BackendApplication): Application {
   return toApplication(found, {
     apis: found.apis.map(api => ({
       shortCode: api.shortCode,
-      apiTitle: api.title || api.shortCode,
-      publisherId: api.productId ?? '',
+      apiTitle: api.title,
+      publisherId: api.productId,
       subscriptionName: api.subscriptionName,
-      subscribedAt: api.subscribedAt ?? '',
+      subscribedAt: api.subscribedAt,
     })),
     accessGranted: found.accessGranted,
   });
