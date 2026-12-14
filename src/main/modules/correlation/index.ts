@@ -9,17 +9,24 @@ import { getCorrelationId, runWithCorrelationId } from './context';
 export { getCorrelationId } from './context';
 
 export const CORRELATION_ID_HEADER = 'X-Correlation-Id';
+export const AZURE_REF_HEADER = 'X-Azure-Ref';
 
 const VALID_CORRELATION_ID = /^[A-Za-z0-9._-]{32,64}$/;
+const VALID_AZURE_REF = /^[A-Za-z0-9+/=._-]{1,128}$/;
 
 export function resolveCorrelationId(inbound: string | undefined): string {
   return inbound && VALID_CORRELATION_ID.test(inbound) ? inbound : randomUUID();
 }
 
+// Kept only when well formed, so a forged header cannot break or fake a log line.
+export function resolveAzureRef(inbound: string | undefined): string | undefined {
+  return inbound && VALID_AZURE_REF.test(inbound) ? inbound : undefined;
+}
+
 export function correlationMiddleware(req: Request, res: Response, next: NextFunction): void {
   const correlationId = resolveCorrelationId(req.get(CORRELATION_ID_HEADER));
   res.setHeader(CORRELATION_ID_HEADER, correlationId);
-  runWithCorrelationId(correlationId, next);
+  runWithCorrelationId(correlationId, next, resolveAzureRef(req.get(AZURE_REF_HEADER)));
 }
 
 // Read per call: config locks on its first get(), before Key Vault properties are added.
