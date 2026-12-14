@@ -273,7 +273,7 @@ export async function setApis(
   }
   for (const shortCode of selected.filter(code => !current.includes(code))) {
     try {
-      await subscribe(owner, application.clientId, shortCode, catalogue);
+      await subscribe(owner, application.clientId, shortCode, catalogue); // NOSONAR each API's role is granted after its own subscription, so leave this sequential
       // An application still waiting on Set up gets every role at once when it is pressed.
       if (application.accessGranted) {
         await grantRole(owner, application.clientId, shortCode); // NOSONAR given the replication pains with Entra, leave this sequential
