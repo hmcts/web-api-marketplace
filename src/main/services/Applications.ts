@@ -2,15 +2,11 @@ import axios, { AxiosRequestConfig } from 'axios';
 import config from 'config';
 
 import { Logger } from '../modules/logging';
-import { dataStore } from '../modules/store';
 
 import { CatalogueApi } from './ApiCatalogue';
 import { authHeaders } from './BackendAuth';
 import { SignedInUser } from './SignIn';
 import { FieldError } from './answers';
-
-// Its APIs and whether access is set up come from the backend. The copy once kept here is only read, for grants recorded
-// before the backend recorded them.
 
 const logger = Logger.getLogger('applications');
 
@@ -81,8 +77,8 @@ interface BackendApplication {
   secretExpiresAt?: string;
   createdAt?: string;
   clientSecret?: string;
-  apis?: BackendSubscribedApi[];
-  accessGranted?: boolean;
+  apis: BackendSubscribedApi[];
+  accessGranted: boolean;
 }
 
 interface BackendSubscribedApi {
@@ -104,8 +100,6 @@ interface Links {
   apis: ApiSubscription[];
   accessGranted: boolean;
 }
-
-const linksKey = (clientId: string) => `application:${clientId}`;
 
 export function maskSecret(hint: string): string {
   return `${hint}****`;
@@ -130,12 +124,12 @@ export function limitReached(held: number): string | undefined {
 
 export async function listApplications(owner: Owner): Promise<Application[]> {
   const found = await callBackend<BackendApplication[]>(owner, { method: 'GET', url: '/applications' });
-  return Promise.all(found.map(withLinks));
+  return found.map(fromBackend);
 }
 
 export async function getApplication(owner: Owner, clientId: string): Promise<Application | undefined> {
   try {
-    return await withLinks(
+    return fromBackend(
       await callBackend<BackendApplication>(owner, {
         method: 'GET',
         url: `/applications/${encodeURIComponent(clientId)}`,
@@ -325,7 +319,6 @@ export async function deleteApplication(owner: Owner, application: Application):
       DELETE_TIMEOUT_MS
     )
   );
-  await dataStore().delete(linksKey(application.clientId));
 }
 
 async function subscribe(
@@ -404,19 +397,7 @@ export async function callBackend<T = unknown>(owner: Owner, request: AxiosReque
   }
 }
 
-const NO_LINKS: Links = { apis: [], accessGranted: false };
-
-async function withLinks(found: BackendApplication): Promise<Application> {
-  if (!found.apis) {
-    return toApplication(found, (await dataStore().get<Links>(linksKey(found.clientId))) ?? NO_LINKS);
-  }
-  // Rows written before the backend recorded role grants say not granted, so a grant remembered here still counts.
-  const kept = await dataStore()
-    .get<Links>(linksKey(found.clientId))
-    .catch(error => {
-      logger.warn(`Could not read what is kept for ${found.clientId}: ${(error as Error).message}`);
-      return undefined;
-    });
+function fromBackend(found: BackendApplication): Application {
   return toApplication(found, {
     apis: found.apis.map(api => ({
       shortCode: api.shortCode,
@@ -425,7 +406,7 @@ async function withLinks(found: BackendApplication): Promise<Application> {
       subscriptionName: api.subscriptionName,
       subscribedAt: api.subscribedAt ?? '',
     })),
-    accessGranted: Boolean(found.accessGranted || kept?.accessGranted),
+    accessGranted: found.accessGranted,
   });
 }
 
