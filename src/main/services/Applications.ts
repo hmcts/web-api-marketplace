@@ -9,7 +9,8 @@ import { authHeaders } from './BackendAuth';
 import { SignedInUser } from './SignIn';
 import { FieldError } from './answers';
 
-// Its APIs and whether access is set up come from the backend; the copy kept here serves a backend that sends neither.
+// Its APIs and whether access is set up come from the backend. The copy once kept here is only read, for grants recorded
+// before the backend recorded them.
 
 const logger = Logger.getLogger('applications');
 
@@ -210,7 +211,6 @@ export async function createApplication(
     }
   }
 
-  await saveLinks(created.clientId, { apis, accessGranted: false });
   return {
     application: toApplication(created, { apis, accessGranted: false }),
     clientSecret: created.clientSecret ?? '',
@@ -241,7 +241,6 @@ export async function grantAccess(owner: Owner, application: Application): Promi
     }
     throw error;
   }
-  await saveLinks(application.clientId, { apis: application.apis, accessGranted: true });
   return { state: 'granted' };
 }
 
@@ -259,7 +258,6 @@ export async function setApis(
 ): Promise<ApiChanges> {
   const current = application.apis.map(api => api.shortCode);
   const changes: ApiChanges = { added: [], removed: [], failed: [] };
-  let apis = [...application.apis];
 
   for (const subscription of application.apis.filter(api => !selected.includes(api.shortCode))) {
     try {
@@ -267,7 +265,6 @@ export async function setApis(
       if (application.accessGranted) {
         await revokeRole(owner, application.clientId, subscription.shortCode); // NOSONAR given the replication pains with Entra, leave this sequential
       }
-      apis = apis.filter(api => api !== subscription);
       changes.removed.push(subscription.shortCode);
     } catch (error) {
       logger.error(`Could not remove ${subscription.shortCode}: ${(error as Error).message}`);
@@ -276,7 +273,7 @@ export async function setApis(
   }
   for (const shortCode of selected.filter(code => !current.includes(code))) {
     try {
-      apis.push((await subscribe(owner, application.clientId, shortCode, catalogue)).subscription);
+      await subscribe(owner, application.clientId, shortCode, catalogue);
       // An application still waiting on Set up gets every role at once when it is pressed.
       if (application.accessGranted) {
         await grantRole(owner, application.clientId, shortCode); // NOSONAR given the replication pains with Entra, leave this sequential
@@ -288,7 +285,6 @@ export async function setApis(
     }
   }
 
-  await saveLinks(application.clientId, { apis, accessGranted: application.accessGranted });
   return changes;
 }
 
@@ -445,10 +441,6 @@ function toApplication(found: BackendApplication, links: Links): Application {
     apis: links.apis,
     accessGranted: links.accessGranted,
   };
-}
-
-async function saveLinks(clientId: string, links: Links): Promise<void> {
-  await dataStore().set(linksKey(clientId), links);
 }
 
 function titleOf(shortCode: string, catalogue: CatalogueApi[]): string {

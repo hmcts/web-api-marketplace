@@ -233,12 +233,13 @@ describe('Applications', () => {
 
   describe('reading', () => {
     test('the_list_should_fall_back_to_the_apis_kept_here_while_the_backend_sends_none', async () => {
-      answer({
-        'POST /applications': () => ok({ ...BACKEND_APP, clientSecret: 's' }),
-        'POST /apim/subscription-keys': () => ok({ primaryKey: 'k' }),
-        'GET /applications': () => ok([BACKEND_APP]),
+      const store = new MemoryStore();
+      await store.set(`application:${BACKEND_APP.clientId}`, {
+        apis: [{ shortCode: 'one', apiTitle: 'One', publisherId: 'p', subscriptionName: 's-one', subscribedAt: '' }],
+        accessGranted: true,
       });
-      await createApplication(OWNER, { name: 'Case Viewer', apis: ['one'] }, CATALOGUE);
+      useDataStore(store);
+      answer({ 'GET /applications': () => ok([BACKEND_APP]) });
 
       const [listed] = await listApplications(OWNER);
 
@@ -282,25 +283,48 @@ describe('Applications', () => {
     });
 
     test('a_grant_remembered_here_should_count_while_the_backend_has_no_record_of_it', async () => {
-      answer({
-        'POST /applications/*': () => ok(),
-        'GET /applications/*': () => ok({ ...BACKEND_APP, apis: [SUBSCRIBED], accessGranted: false }),
+      const store = new MemoryStore();
+      await store.set(`application:${BACKEND_APP.clientId}`, {
+        apis: [{ shortCode: 'one', apiTitle: 'One', publisherId: 'p', subscriptionName: 's-one', subscribedAt: '' }],
+        accessGranted: true,
       });
-      const before = await getApplication(OWNER, BACKEND_APP.clientId);
-      await grantAccess(OWNER, before as Application);
+      useDataStore(store);
+      answer({ 'GET /applications/*': () => ok({ ...BACKEND_APP, apis: [SUBSCRIBED], accessGranted: false }) });
 
-      expect((await getApplication(OWNER, BACKEND_APP.clientId))?.accessGranted).toBe(true);
+      const read = await getApplication(OWNER, BACKEND_APP.clientId);
+
+      expect(read?.accessGranted).toBe(true);
+      expect(read?.apis.map(api => api.shortCode)).toEqual(['slc']);
     });
 
     test('the_apis_kept_here_should_be_used_while_the_backend_sends_none', async () => {
+      const store = new MemoryStore();
+      await store.set(`application:${BACKEND_APP.clientId}`, {
+        apis: [{ shortCode: 'one', apiTitle: 'One', publisherId: 'p', subscriptionName: 's-one', subscribedAt: '' }],
+        accessGranted: true,
+      });
+      useDataStore(store);
+      answer({ 'GET /applications/*': () => ok(BACKEND_APP) });
+
+      expect((await getApplication(OWNER, BACKEND_APP.clientId))?.apis.map(api => api.shortCode)).toEqual(['one']);
+    });
+
+    test('creating_and_changing_apis_should_write_nothing_here', async () => {
+      const store = new MemoryStore();
+      useDataStore(store);
       answer({
         'POST /applications': () => ok({ ...BACKEND_APP, clientSecret: 's' }),
         'POST /apim/subscription-keys': () => ok({ primaryKey: 'k' }),
-        'GET /applications/*': () => ok(BACKEND_APP),
       });
-      await createApplication(OWNER, { name: 'Case Viewer', apis: ['one'] }, CATALOGUE);
 
-      expect((await getApplication(OWNER, BACKEND_APP.clientId))?.apis.map(api => api.shortCode)).toEqual(['one']);
+      const { application: created } = await createApplication(
+        OWNER,
+        { name: 'Case Viewer', apis: ['one'] },
+        CATALOGUE
+      );
+      await setApis(OWNER, created, ['one', 'two'], CATALOGUE);
+
+      await expect(store.get(`application:${BACKEND_APP.clientId}`)).resolves.toBeUndefined();
     });
 
     test('a_store_that_cannot_be_read_should_not_hide_the_apis_the_backend_sent', async () => {
@@ -387,16 +411,15 @@ describe('Applications', () => {
       accessGranted: false,
     });
 
-    test('a_granted_role_should_be_remembered', async () => {
-      answer({
-        [`POST /applications/${BACKEND_APP.clientId}/roles`]: () => ok(),
-        'GET /applications/*': () => ok(BACKEND_APP),
-      });
+    test('granting_should_leave_the_record_of_the_grant_to_the_backend', async () => {
+      const store = new MemoryStore();
+      useDataStore(store);
+      answer({ [`POST /applications/${BACKEND_APP.clientId}/roles`]: () => ok() });
 
       await expect(grantAccess(OWNER, application())).resolves.toEqual({ state: 'granted' });
 
       expect(call(0).data).toEqual({ shortCode: 'one' });
-      expect((await getApplication(OWNER, BACKEND_APP.clientId))?.accessGranted).toBe(true);
+      await expect(store.get(`application:${BACKEND_APP.clientId}`)).resolves.toBeUndefined();
     });
 
     test.each([
