@@ -3,20 +3,23 @@ import express from 'express';
 import request from 'supertest';
 
 import {
+  AZURE_REF_HEADER,
   CORRELATION_ID_HEADER,
   Correlation,
   addCorrelationHeader,
   correlationMiddleware,
   getCorrelationId,
   isBackendRequest,
+  resolveAzureRef,
   resolveCorrelationId,
 } from '../../../main/modules/correlation';
-import { runWithCorrelationId } from '../../../main/modules/correlation/context';
+import { getAzureRef, runWithCorrelationId } from '../../../main/modules/correlation/context';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const INBOUND_ID = 'inbound.correlation_id-0123456789AB';
 const FIRST_ID = 'first.correlation_id-0123456789ABCD';
 const SECOND_ID = 'second.correlation_id-0123456789ABC';
+const AZURE_REF = '20261214T145325Z-17946558b47gp9qthC1LON4ry80000000p20000000002bk7';
 
 function requestConfig(url: string, baseURL?: string): InternalAxiosRequestConfig {
   return { url, baseURL, headers: new AxiosHeaders() };
@@ -54,13 +57,32 @@ describe('correlation', () => {
     });
   });
 
+  describe('resolveAzureRef', () => {
+    test.each([
+      ['a current Front Door reference', AZURE_REF],
+      ['a classic Front Door reference', '0zYHnXwAAAADmV2+cfoyxS7AbIaoGOMmvTE9OMjFFREdFMDQxMgBlZjExYzExYy0='],
+    ])('keeps %s', (_, inbound) => {
+      expect(resolveAzureRef(inbound)).toBe(inbound);
+    });
+
+    test.each([
+      ['missing', undefined],
+      ['empty', ''],
+      ['too long', 'a'.repeat(129)],
+      ['a line break that could forge a log line', `${AZURE_REF}\ninfo: forged`],
+      ['spaces', 'abc def'],
+    ])('drops a reference that is %s', (_, inbound) => {
+      expect(resolveAzureRef(inbound)).toBeUndefined();
+    });
+  });
+
   describe('correlationMiddleware', () => {
     function appEchoingContext() {
       const app = express();
       app.use(correlationMiddleware);
       app.get('/', async (req, res) => {
         await Promise.resolve();
-        res.json({ correlationId: getCorrelationId() });
+        res.json({ correlationId: getCorrelationId(), azureRef: getAzureRef() });
       });
       return app;
     }
@@ -70,6 +92,18 @@ describe('correlation', () => {
 
       expect(response.headers['x-correlation-id']).toBe(INBOUND_ID);
       expect(response.body.correlationId).toBe(INBOUND_ID);
+    });
+
+    test('exposes the Front Door reference to the handler', async () => {
+      const response = await request(appEchoingContext()).get('/').set(AZURE_REF_HEADER, AZURE_REF);
+
+      expect(response.body.azureRef).toBe(AZURE_REF);
+    });
+
+    test('has no Front Door reference when the request did not come through Front Door', async () => {
+      const response = await request(appEchoingContext()).get('/');
+
+      expect(response.body.azureRef).toBeUndefined();
     });
 
     test('generates an ID when none is sent', async () => {

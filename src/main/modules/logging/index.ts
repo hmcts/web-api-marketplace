@@ -1,6 +1,6 @@
 import { Logger as HmctsLogger } from '@hmcts/nodejs-logging';
 
-import { getCorrelationId } from '../correlation/context';
+import { getAzureRef, getCorrelationId } from '../correlation/context';
 
 type LogLevel = 'silly' | 'debug' | 'verbose' | 'info' | 'warn' | 'error';
 
@@ -63,7 +63,9 @@ class TelemetryLogger {
 
   private write(level: LogLevel, args: unknown[], properties: Record<string, string> = {}): void {
     const correlationId = getCorrelationId();
-    this.delegate[level](...(correlationId ? withCorrelationId(args, correlationId) : args));
+    const azureRef = getAzureRef();
+    const context = { ...(correlationId && { correlationId }), ...(azureRef && { azureRef }) };
+    this.delegate[level](...(correlationId ? withContext(args, context) : args));
 
     try {
       appInsightsClient?.trackTrace({
@@ -72,7 +74,7 @@ class TelemetryLogger {
         properties: {
           ...properties,
           loggerName: this.name,
-          ...(correlationId && { correlationId }),
+          ...context,
         },
       });
     } catch {
@@ -100,12 +102,12 @@ export class Logger {
   }
 }
 
-function withCorrelationId(args: unknown[], correlationId: string): unknown[] {
+function withContext(args: unknown[], context: Record<string, string>): unknown[] {
   const last = args[args.length - 1];
   if (isPlainObject(last)) {
-    return [...args.slice(0, -1), { ...last, correlationId }];
+    return [...args.slice(0, -1), { ...last, ...context }];
   }
-  return [...args, { correlationId }];
+  return [...args, context];
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
