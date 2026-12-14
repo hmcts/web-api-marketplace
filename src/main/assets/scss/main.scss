@@ -98,3 +98,8 @@ img.court-image {
   min-width: 40px;
   max-width: 60px;
 }
+
+.govuk-button[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
