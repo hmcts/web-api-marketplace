@@ -5050,10 +5050,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/nunjucks@npm:3.2.6":
-  version: 3.2.6
-  resolution: "@types/nunjucks@npm:3.2.6"
-  checksum: 10/6b77fd2e5e3a63f82149779ae83e6ade7f70779c63b9bdab9fdd52c388db4b442c8b5993f62917a9564fc5e5690784ea5558513c629bee5b8cf6b8e6d8eeac38
+"@types/nunjucks@npm:3.2.7":
+  version: 3.2.7
+  resolution: "@types/nunjucks@npm:3.2.7"
+  checksum: 10/010881bf5bfc7b2e7078704d4ab6f11cd637340ac597dadc6438c6eb6fe6cc5f2240aefa375d55944b6c89b2102c848348a41af2ad70228b3772ca5f4ae04a25
   languageName: node
   linkType: hard
 
@@ -8303,9 +8303,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"eslint-plugin-jest@npm:29.17.2":
-  version: 29.17.2
-  resolution: "eslint-plugin-jest@npm:29.17.2"
+"eslint-plugin-jest@npm:29.17.5":
+  version: 29.17.5
+  resolution: "eslint-plugin-jest@npm:29.17.5"
   dependencies:
     "@typescript-eslint/utils": "npm:^8.0.0"
   peerDependencies:
@@ -8320,7 +8320,7 @@ __metadata:
       optional: true
     typescript:
       optional: true
-  checksum: 10/a8e09c00a75c02d22e5d4874dcef53006003ce4ce2a8f9ba362e3bc68d5fdc9d68d38fbacd7d9f867784e09cef4c136f15aa9a72ea1fbc99026bf900f670eb5f
+  checksum: 10/d6dc81108602bbd5f86f0f5a080212decbe53edb81fecae1941f6d18847bd1951b0b6a53d6c030a68f44e4c02b0e6ff7fee570b0bf38b2a3bca5579f29519f64
   languageName: node
   linkType: hard
 
@@ -15623,7 +15623,7 @@ __metadata:
     "@types/jest": "npm:30.0.0"
     "@types/lodash": "npm:4.17.28"
     "@types/node": "npm:22.20.7"
-    "@types/nunjucks": "npm:3.2.6"
+    "@types/nunjucks": "npm:3.2.7"
     "@types/require-directory": "npm:2.1.7"
     "@types/sinon": "npm:21.0.1"
     "@types/supertest": "npm:7.2.1"
@@ -15647,7 +15647,7 @@ __metadata:
     eslint: "npm:10.16.0"
     eslint-config-prettier: "npm:10.1.9"
     eslint-plugin-import: "npm:2.32.0"
-    eslint-plugin-jest: "npm:29.17.2"
+    eslint-plugin-jest: "npm:29.17.5"
     eslint-plugin-playwright: "npm:2.12.2"
     express: "npm:5.3.0"
     express-rate-limit: "npm:8.7.5"
