@@ -64,7 +64,6 @@ class TelemetryLogger {
   private write(level: LogLevel, args: unknown[], properties: Record<string, string> = {}): void {
     const correlationId = getCorrelationId();
     const azureRef = getAzureRef();
-    // Named after their headers, as the Java services name them.
     const context = {
       ...(correlationId && { 'X-Correlation-Id': correlationId }),
       ...(azureRef && { 'X-Azure-Ref': azureRef }),
