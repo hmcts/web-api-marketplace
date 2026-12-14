@@ -5,6 +5,25 @@ export function reportCreateInProgress(
   form: HTMLFormElement,
   every: (run: () => void, ms: number) => unknown = setInterval
 ): void {
+  let creating = false;
+
+  form.addEventListener('submit', event => {
+    if (creating) {
+      event.preventDefault();
+      return;
+    }
+    creating = true;
+    holdButtons(form);
+    showProgress(every);
+  });
+
+  window.addEventListener('pageshow', () => {
+    creating = false;
+    releaseButtons(form);
+  });
+}
+
+function showProgress(every: (run: () => void, ms: number) => unknown): void {
   const status = document.getElementById('create-status');
   const message = document.getElementById('create-status-message');
   const dots = document.getElementById('create-status-dots');
@@ -12,16 +31,30 @@ export function reportCreateInProgress(
     return;
   }
 
-  form.addEventListener('submit', () => {
-    message.textContent = MESSAGE;
-    status.hidden = false;
+  message.textContent = MESSAGE;
+  status.hidden = false;
 
-    if (prefersReducedMotion()) {
-      dots.textContent = '...';
-      return;
-    }
-    let shown = 0;
-    every(() => (dots.textContent = '.'.repeat((shown++ % 3) + 1)), DOTS_MS);
+  if (prefersReducedMotion()) {
+    dots.textContent = '...';
+    return;
+  }
+  let shown = 0;
+  every(() => (dots.textContent = '.'.repeat((shown++ % 3) + 1)), DOTS_MS);
+}
+
+function buttons(form: HTMLFormElement): HTMLElement[] {
+  return Array.from(form.querySelectorAll('button:not([type="button"])'));
+}
+
+function holdButtons(form: HTMLFormElement): void {
+  buttons(form).forEach(button => {
+    button.setAttribute('aria-disabled', 'true');
+  });
+}
+
+function releaseButtons(form: HTMLFormElement): void {
+  buttons(form).forEach(button => {
+    button.removeAttribute('aria-disabled');
   });
 }
 
