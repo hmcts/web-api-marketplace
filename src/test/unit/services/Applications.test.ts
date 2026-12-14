@@ -232,7 +232,7 @@ describe('Applications', () => {
   });
 
   describe('reading', () => {
-    test('the_list_should_carry_the_apis_kept_for_each_application', async () => {
+    test('the_list_should_fall_back_to_the_apis_kept_here_while_the_backend_sends_none', async () => {
       answer({
         'POST /applications': () => ok({ ...BACKEND_APP, clientSecret: 's' }),
         'POST /apim/subscription-keys': () => ok({ primaryKey: 'k' }),
