@@ -69,7 +69,7 @@ describe('Consumer onboarding journey', () => {
       );
     });
 
-    test('a_sign_in_asked_for_by_another_page_should_still_land_on_the_account_page', async () => {
+    test('a_sign_in_asked_for_by_another_page_should_land_back_on_that_page', async () => {
       const agent = await signedInConsumer('ada@example.com');
       await agent.post('/sign-out');
 
@@ -77,7 +77,16 @@ describe('Consumer onboarding journey', () => {
         .get('/account/production-credentials')
         .expect(res => expect(res.headers.location).to.equal('/sign-in'));
       await signInThroughEntra(agent, claimsFor('ada@example.com')).then(res =>
-        expect(res.headers.location).to.equal('/account')
+        expect(res.headers.location).to.equal('/account/production-credentials')
+      );
+    });
+
+    test('adding_an_api_to_a_new_application_while_signed_out_should_land_on_the_new_application_page', async () => {
+      const agent = newAgent();
+
+      await agent.get('/account/applications/new').expect(res => expect(res.headers.location).to.equal('/sign-in'));
+      await signInThroughEntra(agent, claimsFor('ada@example.com')).then(res =>
+        expect(res.headers.location).to.equal('/account/applications/new')
       );
     });
 
