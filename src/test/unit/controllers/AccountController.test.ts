@@ -72,8 +72,7 @@ describe('AccountController', () => {
   });
 
   test('a_backend_that_cannot_list_production_requests_should_say_so', async () => {
-    // Having submitted nothing and being unable to find out are different things, and
-    // only one of them is the user's own doing.
+    // Submitting nothing and being unable to find out differ; only one is the user's doing.
     (listProductionRequests as jest.Mock).mockRejectedValue(new Error('connect ECONNREFUSED'));
     const res = mockResponse();
 

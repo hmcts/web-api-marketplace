@@ -8,28 +8,15 @@ import { SignedInUser } from './SignIn';
 
 const logger = Logger.getLogger('admin-role');
 
-/**
- * The app role that opens the admin screens.
- *
- * It is declared on this app's registration and assigned to named people in the directory, so who
- * holds it is a question for Entra and never a list in this repository. The string has to read the
- * same here, in the token, and in the API that checks it, so it is written once.
- */
+// Assigned to people in Entra, never listed here; must read the same in the token and the API.
 export const AMP_ADMIN = 'amp_admin';
 
-/** No roles claim means no roles: absence is the ordinary case, not an error. */
+// No roles claim is the ordinary case, not an error.
 export function isMarketplaceAdmin(user: SignedInUser | undefined): boolean {
   return user?.roles?.includes(AMP_ADMIN) === true;
 }
 
-/**
- * Guards an admin page, in the shape of `requireSignIn`: true means carry on, false means a
- * response has already been sent.
- *
- * Someone signed in without the role is answered with the same "not found" page as a URL that
- * does not exist. There is nothing to tell them: they cannot ask for the role here, and a page
- * that admits it exists invites a second look.
- */
+// Answers not found without the role, so the admin pages do not reveal they exist.
 export function requireMarketplaceAdmin(req: AppRequest, res: Response): boolean {
   if (!requireSignIn(req, res)) {
     return false;

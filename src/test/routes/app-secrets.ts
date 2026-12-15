@@ -2,12 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-/**
- * The app built outside development, as a deployed environment builds it, with the real
- * config package and the real properties volume reading a mounted vault. config locks itself on its first get(), so
- * anything that reads it before the volume is added leaves every mounted secret unread - and,
- * since Entra became required, a pod that will not start.
- */
+// config locks on its first get(), so reading it before the volume is added leaves secrets unread.
 describe('Secrets mounted from Key Vault', () => {
   // Named like AKS's /mnt/secrets/, since the library files what it reads under the directory's name.
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vault-'));

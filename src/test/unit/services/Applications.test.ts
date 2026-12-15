@@ -35,6 +35,8 @@ const BACKEND_APP = {
   secretHint: 'Uc6',
   secretExpiresAt: '2028-10-15T12:00:00',
   createdAt: '2026-10-15T12:00:00',
+  apis: [],
+  accessGranted: false,
 };
 
 const ok = (data?: unknown) => Promise.resolve({ status: 200, data } as never);
@@ -232,18 +234,29 @@ describe('Applications', () => {
   });
 
   describe('reading', () => {
-    test('the_list_should_carry_the_apis_kept_for_each_application', async () => {
-      answer({
-        'POST /applications': () => ok({ ...BACKEND_APP, clientSecret: 's' }),
-        'POST /apim/subscription-keys': () => ok({ primaryKey: 'k' }),
-        'GET /applications': () => ok([BACKEND_APP]),
-      });
-      await createApplication(OWNER, { name: 'Case Viewer', apis: ['one'] }, CATALOGUE);
+    test('the_list_should_carry_the_apis_and_access_the_backend_sends', async () => {
+      const subscribed = {
+        shortCode: 'slc',
+        title: 'Scheduling and Listing',
+        productId: 'cp-crime-schedulingandlisting',
+        subscriptionName: 'amp-user001-case-viewer-slc',
+        subscribedAt: '2026-10-15T12:01:00',
+      };
+      answer({ 'GET /applications': () => ok([{ ...BACKEND_APP, apis: [subscribed], accessGranted: true }]) });
 
       const [listed] = await listApplications(OWNER);
 
       expect(listed).toMatchObject({ id: BACKEND_APP.clientId, name: 'Case Viewer', secretHint: 'Uc6' });
-      expect(listed.apis.map(api => api.shortCode)).toEqual(['one']);
+      expect(listed.apis).toEqual([
+        {
+          shortCode: 'slc',
+          apiTitle: 'Scheduling and Listing',
+          publisherId: 'cp-crime-schedulingandlisting',
+          subscriptionName: 'amp-user001-case-viewer-slc',
+          subscribedAt: '2026-10-15T12:01:00',
+        },
+      ]);
+      expect(listed.accessGranted).toBe(true);
     });
 
     test('the_tenant_should_come_from_the_backend_and_be_empty_while_it_sends_none', async () => {
@@ -307,16 +320,12 @@ describe('Applications', () => {
       accessGranted: false,
     });
 
-    test('a_granted_role_should_be_remembered', async () => {
-      answer({
-        [`POST /applications/${BACKEND_APP.clientId}/roles`]: () => ok(),
-        'GET /applications/*': () => ok(BACKEND_APP),
-      });
+    test('granting_should_ask_the_backend_for_each_role', async () => {
+      answer({ [`POST /applications/${BACKEND_APP.clientId}/roles`]: () => ok() });
 
       await expect(grantAccess(OWNER, application())).resolves.toEqual({ state: 'granted' });
 
       expect(call(0).data).toEqual({ shortCode: 'one' });
-      expect((await getApplication(OWNER, BACKEND_APP.clientId))?.accessGranted).toBe(true);
     });
 
     test.each([

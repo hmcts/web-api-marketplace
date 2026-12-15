@@ -41,7 +41,6 @@ const SUBMISSION = {
   proposedOutputs: 'A weekly outcomes report.',
 };
 
-/** The error shape axios throws, which the backend call turns into a BackendError. */
 const answered = (status: number, error?: string) => ({ response: { status, data: error ? { error } : {} } });
 
 describe('ProductionRequests', () => {

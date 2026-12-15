@@ -113,6 +113,18 @@ interface StubProductionRequest {
   dataCombined?: string;
   dataCombinedDescription?: string;
   proposedOutputs?: string;
+  decisionMessage?: string;
+}
+
+interface StubSubscription {
+  productId: string;
+  displayName: string;
+  primaryKey: string;
+  clientId: string;
+  shortCode: string;
+  title: string;
+  subscribedAt: string;
+  roleGranted: boolean;
 }
 
 interface StubApplication {
@@ -129,7 +141,7 @@ interface StubApplication {
 export interface StubMarketplace {
   applications: Map<string, StubApplication>;
   productionRequests: Map<string, StubProductionRequest>;
-  subscriptions: Map<string, { productId: string; displayName: string; primaryKey: string }>;
+  subscriptions: Map<string, StubSubscription>;
   /** The next n role grants answer 404, as Entra does for a service principal seconds old. */
   roleNotAssignableFor(times: number): void;
   /** Role grants answer this status, as Graph does when a permission is missing. */
@@ -141,17 +153,18 @@ export interface StubMarketplace {
 
 type Json = (status: number, body?: unknown) => void;
 
-/**
- * service-api-marketplace's /applications and /apim/subscription-keys in memory, with the rules
- * and status codes the real ones answer with. `knownUsers` are the ids /session gave each object id.
- */
+const DECISIONS = ['IN_REVIEW', 'MORE_INFORMATION_NEEDED', 'APPROVED', 'DECLINED'];
+const NEEDS_A_MESSAGE = ['MORE_INFORMATION_NEEDED', 'DECLINED'];
+
+/** `knownUsers` are the ids /session gave each object id. */
 export function stubMarketplace(knownUsers: () => Map<string, number>): {
   state: StubMarketplace;
   handle: (method: string, path: string, requestingUserId: string | undefined, body: string, json: Json) => boolean;
+  handleAdmin: (method: string, path: string, body: string, json: Json) => boolean;
 } {
   const applications = new Map<string, StubApplication>();
   const productionRequests = new Map<string, StubProductionRequest>();
-  const subscriptions = new Map<string, { productId: string; displayName: string; primaryKey: string }>();
+  const subscriptions = new Map<string, StubSubscription>();
   let notAssignable = 0;
   let refuseRolesWith: number | undefined;
   let failSubscriptionsWith: number | undefined;
@@ -173,6 +186,10 @@ export function stubMarketplace(knownUsers: () => Map<string, number>): {
     },
   };
 
+  const subscribedTo = (clientId: string) =>
+    [...subscriptions.entries()].filter(([, subscription]) => subscription.clientId === clientId);
+
+  // As the backend does: the application's APIs from its subscriptions, and access once every one has its role.
   const view = ({ clientId, name, appname, secretHint, secretExpiresAt, createdAt }: StubApplication) => ({
     clientId,
     tenantId: STUB_TENANT_ID,
@@ -181,6 +198,14 @@ export function stubMarketplace(knownUsers: () => Map<string, number>): {
     secretHint,
     secretExpiresAt,
     createdAt,
+    apis: subscribedTo(clientId).map(([subscriptionName, subscription]) => ({
+      shortCode: subscription.shortCode,
+      title: subscription.title,
+      productId: subscription.productId,
+      subscriptionName,
+      subscribedAt: subscription.subscribedAt,
+    })),
+    accessGranted: subscribedTo(clientId).every(([, subscription]) => subscription.roleGranted),
   });
 
   const summary = (request: StubProductionRequest) => ({
@@ -203,6 +228,21 @@ export function stubMarketplace(knownUsers: () => Map<string, number>): {
     dataCombined: request.dataCombined,
     dataCombinedDescription: request.dataCombinedDescription,
     proposedOutputs: request.proposedOutputs,
+  });
+
+  /** An admin reads every request, with the requester and the APIs the consumer view leaves out. */
+  const adminSummary = (request: StubProductionRequest) => ({
+    ...summary(request),
+    applicationId: applications.has(request.clientId) ? request.clientId : null,
+    organisation: request.organisation,
+  });
+
+  const adminDetail = (request: StubProductionRequest) => ({
+    ...detail(request),
+    applicationId: applications.has(request.clientId) ? request.clientId : null,
+    requester: null,
+    apis: [],
+    decisionMessage: request.decisionMessage ?? null,
   });
 
   const REFERENCE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -239,8 +279,7 @@ export function stubMarketplace(knownUsers: () => Map<string, number>): {
     } else if (!text('dataRequest') || text('dataRequest').length > ANSWER_MAX_LENGTH) {
       json(400, { error: 'Describe the data request, how you plan to use it and why you need it.' });
     } else if (text('proposedOutputs').length > ANSWER_MAX_LENGTH) {
-      // The form no longer asks this, and the backend no longer requires it. Requests made
-      // before it was dropped still carry an answer, which is why the length still matters.
+      // No longer asked, but older requests still carry an answer, so its length still matters.
       json(400, { error: 'Proposed outputs must be 2000 characters or fewer.' });
     } else if (!TRIAGE_ORGANISATION_TYPES.includes(text('organisationType'))) {
       json(400, { error: 'Organisation type must be hmcts, moj, other-government or external.' });
@@ -274,6 +313,45 @@ export function stubMarketplace(knownUsers: () => Map<string, number>): {
       productionRequests.set(stored.reference, stored);
       json(201, summary(stored));
     }
+  }
+
+  function decideProductionRequest(request: StubProductionRequest, body: string, json: Json): void {
+    const sent = JSON.parse(body || '{}') as Record<string, unknown>;
+    const decision = String(sent.decision ?? '');
+    const message = String(sent.message ?? '').trim();
+
+    if (!DECISIONS.includes(decision)) {
+      json(400, { error: 'Decision must be IN_REVIEW, MORE_INFORMATION_NEEDED, APPROVED or DECLINED.' });
+    } else if (NEEDS_A_MESSAGE.includes(decision) && !message) {
+      json(400, { error: 'Tell the requester what you need or why you turned them down.' });
+    } else {
+      request.status = decision;
+      request.decisionMessage = message || undefined;
+      json(200, adminDetail(request));
+    }
+  }
+
+  /** The /admin production request endpoints, which read every request rather than one owner's. */
+  function handleAdmin(method: string, path: string, body: string, json: Json): boolean {
+    const adminPath = /^\/admin\/production-requests(?:\/([^/]+))?(\/decision)?$/.exec(path);
+    if (!adminPath) {
+      return false;
+    }
+    const [, reference, decision] = adminPath;
+    const found = reference ? productionRequests.get(decodeURIComponent(reference)) : undefined;
+
+    if (!reference && method === 'GET') {
+      json(200, [...productionRequests.values()].map(adminSummary));
+    } else if (!found) {
+      json(404, { error: `No request with reference ${reference}.` });
+    } else if (!decision && method === 'GET') {
+      json(200, adminDetail(found));
+    } else if (decision && method === 'POST') {
+      decideProductionRequest(found, body, json);
+    } else {
+      return false;
+    }
+    return true;
   }
 
   function handle(
@@ -338,6 +416,9 @@ export function stubMarketplace(knownUsers: () => Map<string, number>): {
             json(404, { error: `No API with short code ${shortCode}.` });
           } else {
             mine.roles.push(api.role);
+            subscribedTo(mine.clientId)
+              .filter(([, subscription]) => subscription.shortCode === shortCode)
+              .forEach(([, subscription]) => (subscription.roleGranted = true));
             json(204);
           }
         }
@@ -449,6 +530,11 @@ export function stubMarketplace(knownUsers: () => Map<string, number>): {
             productId: api.productId,
             displayName: application.name,
             primaryKey,
+            clientId: application.clientId,
+            shortCode: request.shortCode,
+            title: api.title,
+            subscribedAt: new Date().toISOString(),
+            roleGranted: false,
           });
           json(201, {
             shortCode: request.shortCode,
@@ -473,5 +559,5 @@ export function stubMarketplace(knownUsers: () => Map<string, number>): {
     return false;
   }
 
-  return { state, handle };
+  return { state, handle, handleAdmin };
 }

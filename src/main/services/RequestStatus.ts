@@ -1,4 +1,4 @@
-/** How a production request's status reads on the page. Unknown statuses are shown as sent. */
+// Unknown statuses read as sent.
 export function statusText(status: string): string {
   return (
     {

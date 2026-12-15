@@ -124,9 +124,7 @@ module.exports = defineConfig([
     },
   },
   {
-    // Shared test harnesses describe suites on behalf of the files that call them, so they
-    // both export and take their titles from a variable. Neither is a problem here; both
-    // rules exist to catch a real test file doing it by accident.
+    // Shared test harnesses export and take suite titles from a variable by design.
     files: ['src/test/**/helpers/**/*.ts'],
     rules: {
       'jest/no-export': 'off',
@@ -148,7 +146,6 @@ module.exports = defineConfig([
     '**/*.mjs',
     '**/.pnp.*',
     '.yarn/*',
-    // playwright additions
     'playwright.config.ts',
     'playwright-report/**',
     'test-results/**',

@@ -9,13 +9,7 @@ import { claimsFor, signInThroughEntra } from './entra';
 
 let server: Server | undefined;
 
-/**
- * One listening server for the whole test file. Handing supertest the app instead starts
- * a new server on a new port for every request, and with several test files running at
- * once that churn occasionally sends a request to a port that has just been closed and
- * reused — the journeys here make hundreds of requests, so it showed up as rare, random
- * failures.
- */
+/** One server per file: a server per request occasionally hits a just-closed, reused port. */
 export function testServer(): Server {
   server ??= app.listen(0);
   return server;

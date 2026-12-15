@@ -89,9 +89,7 @@ describe('PropertiesVolume', () => {
     expect(get(store, 'session.redis.host')).toBe('apim.redis.cache.windows.net');
   });
 
-  // The vault names moved with the apim-to-amp rename, and the old list named only the old ones.
-  // Nothing failed: the secrets were mounted, never read, and sessions silently fell back to
-  // process memory in every environment at once.
+  // A vault name missing here is mounted but never read, and sessions fall back to memory.
   test.each(['amp-marketplace', 'amp-marketplace-sbox', 'a-vault-named-later'])(
     'session_secrets_should_be_read_from_whichever_vault_is_mounted_%s',
     vault => {

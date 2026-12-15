@@ -22,10 +22,6 @@ const azureBlobDomain = '*.blob.core.windows.net';
 
 const blockedFeatures = ['camera', 'geolocation', 'microphone', 'interest-cohort'];
 
-/**
- * Module that enables helmet in the application as well as custom settings for security headers
- * not handled by helmet.
- */
 export class Helmet {
   constructor(
     private readonly config: HelmetConfig,
@@ -33,16 +29,9 @@ export class Helmet {
   ) {}
 
   public enableFor(app: express.Express): void {
-    // include default helmet functions
     app.use(helmet());
 
-    // The main govuk template will use a nonce if we set one, and we can also use the same
-    // nonce for embedded scripts to allow execution.
-    //
-    // <script {%- if cspNonce %} nonce="{{ cspNonce }}"{% endif %}>
-    //   ...embedded js...
-    // </script>
-    //
+    // The govuk template uses this nonce, and embedded scripts can use it too.
     this.installNonceGenerator(app);
 
     this.setHSTSPolicy(app);
@@ -52,7 +41,6 @@ export class Helmet {
   }
 
   private installNonceGenerator(app: express.Express) {
-    // setup a nonce for script execution
     app.use((req, res, next) => {
       res.locals.cspNonce = randomBytes(32).toString('hex');
       next();
@@ -87,8 +75,7 @@ export class Helmet {
         directives: {
           connectSrc: [self, dynatraceDomain, googleAnalyticsDomain],
           defaultSrc: ["'none'"],
-          // Signing out posts here and is redirected on to Entra's sign-out page, and
-          // browsers hold a form's redirects to form-action as well as its own action.
+          // Browsers apply form-action to a form's redirects too, so Entra must be allowed.
           formAction: [() => formActionSources()],
           manifestSrc: [self],
           fontSrc: [self, 'data:'],
@@ -118,7 +105,6 @@ export class Helmet {
   }
 }
 
-/** This service, and Entra's pages when sign in is configured. */
 function formActionSources(): string {
   const endpoint = entraConfig.authorizeEndpoint;
   return endpoint ? `${self} ${new URL(endpoint).origin}` : self;

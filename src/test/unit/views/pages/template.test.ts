@@ -37,11 +37,9 @@ describe('Base template', () => {
       ...extra,
     });
 
-  /** The GOV.UK crown's own anchor, which govuk-frontend marks as the homepage link. */
   const crownHref = (html: string) =>
     html.match(/<a href="([^"]*)" class="govuk-header__link govuk-header__link--homepage"/)?.[1];
 
-  /** The service name's anchor, inside the service-navigation service-name span. */
   const serviceNameHref = (html: string) =>
     html
       .slice(html.indexOf('govuk-service-navigation__service-name'))
@@ -54,8 +52,7 @@ describe('Base template', () => {
   });
 
   test('a_moved_site_should_only_need_the_configured_address_to_change', () => {
-    // The site already moved off /v2/ once without a template change, and the next move
-    // must not need one either.
+    // The address must come from config, so moving the site needs no template change.
     const html = render({ marketplaceSiteUrl: 'https://example.gov.uk/somewhere-else' });
 
     expect(serviceNameHref(html)).toBe('https://example.gov.uk/somewhere-else');
@@ -67,7 +64,6 @@ describe('Base template', () => {
   });
 
   test('the_govuk_crown_should_be_left_alone_and_still_lead_to_this_service', () => {
-    // Only the service name was repointed. The crown keeps govuk-frontend's own default.
     const html = render({ marketplaceSiteUrl: 'https://hmcts.github.io/hmcts-api-marketplace/' });
 
     expect(crownHref(html)).toBe('/');

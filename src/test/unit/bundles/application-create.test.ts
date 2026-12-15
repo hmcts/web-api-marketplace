@@ -90,4 +90,40 @@ describe('application-create bundle', () => {
     expect(() => reportCreateInProgress(form)).not.toThrow();
     expect(() => form.dispatchEvent(new Event('submit'))).not.toThrow();
   });
+
+  test('clicking_create_a_second_time_while_the_first_is_running_should_not_submit_again', () => {
+    const form = page();
+    reportCreateInProgress(form, () => undefined);
+
+    expect(submit(form)).toBe(true);
+    expect(submit(form)).toBe(false);
+  });
+
+  test('clicking_create_should_show_the_button_as_unavailable_until_the_page_changes', () => {
+    const form = page();
+    reportCreateInProgress(form, () => undefined);
+
+    submit(form);
+
+    expect(button()?.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  test('coming_back_to_the_page_should_offer_the_button_again', () => {
+    const form = page();
+    reportCreateInProgress(form, () => undefined);
+    submit(form);
+
+    window.dispatchEvent(new Event('pageshow'));
+
+    expect(button()?.getAttribute('aria-disabled')).toBeNull();
+    expect(submit(form)).toBe(true);
+  });
+
+  function submit(form: HTMLFormElement): boolean {
+    return form.dispatchEvent(new Event('submit', { cancelable: true }));
+  }
+
+  function button(): HTMLElement | null {
+    return document.getElementById('create-application');
+  }
 });

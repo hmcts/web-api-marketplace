@@ -3,10 +3,7 @@ import { config } from '../../utils/config.utils';
 import { gatewayResolves } from '../../utils/gateway';
 
 test.describe('API catalogue', () => {
-  // The catalogue is served by the marketplace backend, which preview does not deploy — the web
-  // chart depends on nodejs alone, so API_URL resolves to nothing there and the page has no APIs
-  // to list. Skipping keeps the assertions real wherever a backend answers rather than loosening
-  // them everywhere, as the sign-in smoke test does for ENTRA_ENABLED=false.
+  // Preview deploys no backend, so skip there rather than loosen the assertions everywhere.
   test.beforeEach(async ({ request }) => {
     const backend = await request.get('/backend-check');
 

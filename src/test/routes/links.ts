@@ -7,16 +7,6 @@ import { clearCatalogueCache } from '../../main/services/ApiCatalogue';
 import { Agent, CATALOGUE, createdApplication, newAgent, signedInConsumer } from './helpers/consumer';
 import { stubEntra } from './helpers/entra';
 
-/**
- * Every internal link on every page must lead somewhere.
- *
- * Crawls the whole site from the home page, following every href that points at this
- * service, once signed out and once signed in as a consumer with an application and a
- * production credentials request — so the pages that only exist for a signed-in user are
- * crawled too. Each page must answer 200, or, signed out, redirect to sign in. A link
- * that 404s or errors fails the build, which is the point: the migration from GitHub
- * Pages must not leave a broken link behind.
- */
 describe('Links', () => {
   beforeEach(() => {
     useDataStore(new MemoryStore());
@@ -26,8 +16,6 @@ describe('Links', () => {
   test('every_link_reachable_signed_out_should_work', async () => {
     const visited = await crawl(newAgent(), true);
 
-    // The migrated guidance pages and the legal pages must all be reachable from the
-    // home page by following links, not merely exist.
     for (const path of [...Object.keys(CONTENT_PAGES), '/api-catalogue', '/cookies', '/accessibility-statement']) {
       expect(visited, `${path} should be linked from somewhere`).to.include(path);
     }
@@ -66,10 +54,6 @@ interface Visit {
   failure?: string;
 }
 
-/**
- * Breadth first, a level of pages at a time: every link found on one level becomes the
- * next.
- */
 async function crawl(agent: Agent, signedOut: boolean): Promise<string[]> {
   const visited = new Set<string>();
   const failures: string[] = [];
@@ -92,10 +76,7 @@ async function crawl(agent: Agent, signedOut: boolean): Promise<string[]> {
   return [...visited].map(url => url.split('?')[0]);
 }
 
-/**
- * Visits the pages one after another. Not in parallel: supertest starts a server per
- * request, and several at once reset each other's connections.
- */
+// Not in parallel: supertest starts a server per request, and they reset each other's connections.
 async function visitAll(agent: Agent, urls: string[], signedOut: boolean): Promise<Visit[]> {
   if (!urls.length) {
     return [];
@@ -108,9 +89,7 @@ async function visit(agent: Agent, url: string, signedOut: boolean): Promise<Vis
   const res = await agent.get(url);
   const location: string | undefined = res.headers.location;
 
-  // A redirect within the service — sign in turning away a signed-out visitor, or
-  // /register sending someone already signed in to their account — is fine as long as
-  // where it leads works, so it is followed rather than reported.
+  // An internal redirect is fine as long as where it leads works, so it is followed, not reported.
   if (res.status === 302 && location && isInternal(location)) {
     const turnedAway = location === '/sign-in' && !signedOut;
     return { next: [location], failure: turnedAway ? `${url} sent a signed-in user to sign in` : undefined };

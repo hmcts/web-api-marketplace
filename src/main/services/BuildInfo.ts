@@ -26,7 +26,7 @@ export async function builds(): Promise<Builds> {
   return { web, service };
 }
 
-/** The file the CNP pipeline writes beside the app; absent in a local run and in a plain docker run. */
+// Absent in a local run and in a plain docker run.
 function fromVersionFile(): Promise<string> {
   webBuild ??= readVersionFile();
 
@@ -45,11 +45,7 @@ async function readVersionFile(): Promise<string> {
   }
 }
 
-/**
- * A failure is cached for as long as a success. The backend being unreachable is the moment an
- * admin most wants the page itself to render, and retrying on every request would add the
- * timeout to each one.
- */
+// Failures are cached too, so an unreachable backend does not add a timeout to every request.
 async function fromBackend(): Promise<string> {
   if (serviceBuild && Date.now() - serviceBuild.readAt < SERVICE_CACHE_MS) {
     return serviceBuild.text;
@@ -57,8 +53,7 @@ async function fromBackend(): Promise<string> {
 
   let text = UNKNOWN;
   try {
-    // Read here rather than at import: config locks itself on its first get(), and app.ts
-    // imports this module above the point where the mounted secrets are added to it.
+    // Read lazily: config locks on its first get(), before the mounted secrets are added.
     const backend = process.env.API_URL || config.get<string>('backend.url');
     const { data } = await axios.get(`${backend}/info`, { timeout: TIMEOUT_MS });
     text = describe(data?.git?.commit?.id, data?.build?.time);

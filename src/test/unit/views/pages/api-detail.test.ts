@@ -5,7 +5,7 @@ import * as nunjucks from 'nunjucks';
 
 import { env } from '../helpers/nunjucksEnv';
 
-/** The app escapes what it renders; the shared test environment does not, so this one does. */
+// The app escapes what it renders; the shared test environment does not, so this one does.
 const escaping = new nunjucks.Environment(
   new nunjucks.FileSystemLoader([
     path.dirname(require.resolve('govuk-frontend/package.json')) + '/dist',

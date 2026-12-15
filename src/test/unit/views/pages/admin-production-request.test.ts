@@ -116,6 +116,40 @@ describe('Admin production request page', () => {
     expect(html).toContain('Record decision and email Priya Shah');
   });
 
+  test('the_decision_form_should_post_to_the_requests_own_address', () => {
+    expect(render({ canRecordDecision: true })).toContain('action="/admin/production-requests/AMP-7K2MHQ4D"');
+  });
+
+  test('a_refused_decision_should_come_back_with_the_reason_and_what_was_chosen', () => {
+    const html = render({
+      canRecordDecision: true,
+      decision: { decision: 'DECLINED', message: '' },
+      errors: [{ name: 'decision-message', text: 'Tell the requester what you need or why you turned them down' }],
+      errorFor: { 'decision-message': 'Tell the requester what you need or why you turned them down' },
+    });
+
+    expect(html).toContain('There is a problem');
+    expect(html).toContain('href="#decision-message"');
+    expect(html).toContain('value="DECLINED" checked');
+  });
+
+  test('a_recorded_decision_should_be_confirmed_on_the_page', () => {
+    const html = render({ canRecordDecision: true, decided: true });
+
+    expect(html).toContain('Decision recorded');
+    expect(html).toContain('The requester has been emailed.');
+    expect(html).toContain('id="decision-recorded"');
+  });
+
+  test('a_decision_that_could_not_be_recorded_should_say_nothing_has_changed', () => {
+    const html = render({ request: undefined, couldNotRecord: true });
+
+    expect(html).toContain(
+      'The decision could not be recorded just now. Nothing has changed and nobody has been emailed.'
+    );
+    expect(html).not.toContain('Record the decision');
+  });
+
   test('recording_a_decision_should_be_hidden_when_the_feature_is_off', () => {
     const html = render({ canRecordDecision: false });
 

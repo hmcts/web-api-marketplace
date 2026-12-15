@@ -1,8 +1,4 @@
-/**
- * Shows "Briefly describe the other data and what the combined data will be used for?" once Yes or
- * Unsure is chosen. Without JavaScript the box is always shown, and the server asks for it
- * whenever it is needed.
- */
+// Without JavaScript the box is always shown, and the server asks for it when needed.
 export function showDescriptionWhenNeeded(group: HTMLElement, form: ParentNode = document): void {
   const options = Array.from(form.querySelectorAll<HTMLInputElement>('input[name="data-combined"]'));
 

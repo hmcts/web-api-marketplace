@@ -86,11 +86,25 @@ describe('Logger', () => {
     test('adds the correlation ID as metadata and to Application Insights', () => {
       runWithCorrelationId('abc-123', () => Logger.getLogger('app').info('Application created'));
 
-      expect(delegateLogger.info).toHaveBeenCalledWith('Application created', { correlationId: 'abc-123' });
+      expect(delegateLogger.info).toHaveBeenCalledWith('Application created', { 'X-Correlation-Id': 'abc-123' });
       expect(trackTrace).toHaveBeenCalledWith({
         message: 'Application created',
         severity: 'Information',
-        properties: { loggerName: 'app', correlationId: 'abc-123' },
+        properties: { loggerName: 'app', 'X-Correlation-Id': 'abc-123' },
+      });
+    });
+
+    test('adds the Front Door reference next to the correlation ID', () => {
+      runWithCorrelationId('abc-123', () => Logger.getLogger('app').info('Application created'), 'fd-ref-1');
+
+      expect(delegateLogger.info).toHaveBeenCalledWith('Application created', {
+        'X-Correlation-Id': 'abc-123',
+        'X-Azure-Ref': 'fd-ref-1',
+      });
+      expect(trackTrace).toHaveBeenCalledWith({
+        message: 'Application created',
+        severity: 'Information',
+        properties: { loggerName: 'app', 'X-Correlation-Id': 'abc-123', 'X-Azure-Ref': 'fd-ref-1' },
       });
     });
 
@@ -101,7 +115,7 @@ describe('Logger', () => {
 
       expect(delegateLogger.warn).toHaveBeenCalledWith('APIM rejected the key', {
         status: 409,
-        correlationId: 'abc-123',
+        'X-Correlation-Id': 'abc-123',
       });
       expect(details).toEqual({ status: 409 });
     });
@@ -111,7 +125,7 @@ describe('Logger', () => {
 
       runWithCorrelationId('abc-123', () => Logger.getLogger('app').error('Failed', error));
 
-      expect(delegateLogger.error).toHaveBeenCalledWith('Failed', error, { correlationId: 'abc-123' });
+      expect(delegateLogger.error).toHaveBeenCalledWith('Failed', error, { 'X-Correlation-Id': 'abc-123' });
     });
   });
 

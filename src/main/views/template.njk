@@ -9,15 +9,13 @@
 {% block pageTitle %}{{ pageTitle }}{% endblock %}
 
 {% block head %}
-  {# Only an admin is given `build`, so this reaches nobody else. In the markup rather than on
-     the page: it is for reading in the inspector while diagnosing, not for anyone to look at. #}
+  {# Admin only; in meta tags because it is for the inspector, not the page. #}
   {% if build %}
     <meta name="build:web" content="{{ build.web }}">
     <meta name="build:service" content="{{ build.service }}">
   {% endif %}
 
   {% if gtmContainerId %}
-    <!-- Google Tag Manager -->
     <script {%- if cspNonce %} nonce="{{ cspNonce }}"{% endif %}>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push(
         {'gtm.start': new Date().getTime(),event:'gtm.js'}
       );var f=d.getElementsByTagName(s)[0],
@@ -28,7 +26,6 @@
   {% endif %}
 
   {% if jstag %}
-    <!-- Dynatrace -->
     <script {%- if cspNonce %} nonce="{{ cspNonce }}"{% endif %} type="text/javascript" src="{{ jstag }}" crossorigin="anonymous">
     </script>
   {% endif %}
@@ -108,14 +105,7 @@
     containerClasses: "govuk-width-container"
   }) }}
 
-  {# Pages set `section` to highlight the current navigation item. `user` comes from the
-     session, via res.locals in app.ts. The signed-in items lead to journeys that need an
-     account — requireSignIn is what actually refuses a signed-out request, this only
-     declines to advertise it.
-
-     The service name links to marketplaceSiteUrl, which defaults to this service's own
-     root now the GitHub Pages content has moved here. It stays configuration in case the
-     front door moves again. #}
+  {# Hiding signed-in items is cosmetic; the routes themselves refuse signed-out requests. #}
   {{ govukServiceNavigation({
     serviceName: serviceName | safe,
     serviceUrl: marketplaceSiteUrl or ((globals.basePath if globals.basePath) + "/"),
@@ -146,7 +136,6 @@
     },
     html: feedback
   }) }}
-  {# Pages set `breadcrumbs` to a govukBreadcrumbs items array, or leave it unset. #}
   {% if breadcrumbs %}
     {{ govukBreadcrumbs({ items: breadcrumbs }) }}
   {% elif not hideBackLink %}
@@ -167,6 +156,5 @@
 
 
 {% block bodyEnd %}
-  {# Run JavaScript at end of the <body>, to avoid blocking the initial render. #}
   {% include "webpack/js.njk" %}
 {% endblock %}

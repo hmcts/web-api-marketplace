@@ -3,9 +3,7 @@ import request from 'supertest';
 
 import { app } from '../../main/app';
 
-// The Cache-Control middleware used to be registered after the controllers, so it never
-// applied to a rendered page or a JSON response — leaving them cacheable by browsers and
-// by Front Door. These assert it reaches real responses, not just 404s.
+// Asserts on real responses, not 404s, so middleware registered after the controllers fails.
 describe('Cache headers', () => {
   const noStore = /no-store/;
 
