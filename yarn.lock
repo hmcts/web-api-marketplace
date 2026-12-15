@@ -9418,14 +9418,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"glob@npm:14.0.8, glob@npm:glob@14.0.8":
-  version: 14.0.8
-  resolution: "glob@npm:14.0.8"
+"glob@npm:14.0.9, glob@npm:glob@14.0.9":
+  version: 14.0.9
+  resolution: "glob@npm:14.0.9"
   dependencies:
     minimatch: "npm:^11.0.8"
     minipass: "npm:^7.1.3"
     path-scurry: "npm:^3.0.0"
-  checksum: 10/a6723352d1de76c017a9a9bb8196234858e949ea7fefba979cef20be757d8d9a1c2b0f9d3b3c6f20f85faf660f41be6d05c3a3102b9fbac69754dc93c7822d28
+  checksum: 10/4901bf7141a9ffc80d67f0700e74ae2c590aefb0742ff32ef1bd141da09d715be341d9d7d604befe3d2e8cdd83aeb56860b6efc26d79dc9a800c5b8d07025614
   languageName: node
   linkType: hard
 
@@ -9699,10 +9699,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"helmet@npm:8.3.0":
-  version: 8.3.0
-  resolution: "helmet@npm:8.3.0"
-  checksum: 10/077db98df8f8ea749aeab0f56eabe1f37d0ca2ae475c095bc30adf850fe714ea67469dc94b6a6e1b786cde25a40452784e20b728e59c63baa2b18ba12518a6fe
+"helmet@npm:8.3.1":
+  version: 8.3.1
+  resolution: "helmet@npm:8.3.1"
+  checksum: 10/9157c152a98c1460fb631eea38cb5f4111f5a11299b52b32d979435652bfe359e8c1979d683c8ad623f8ab7a83415874aa0dda162febc5e9211c29b36510c2e6
   languageName: node
   linkType: hard
 
@@ -15702,10 +15702,10 @@ __metadata:
     express-rate-limit: "npm:8.7.5"
     express-session: "npm:^1.19.0"
     get-port: "npm:^7.2.0"
-    glob: "npm:14.0.8"
+    glob: "npm:14.0.9"
     globals: "npm:17.15.0"
     govuk-frontend: "npm:5.14.0"
-    helmet: "npm:8.3.0"
+    helmet: "npm:8.3.1"
     html-webpack-plugin: "npm:5.6.8"
     husky: "npm:9.1.7"
     i18next: "npm:26.7.2"
