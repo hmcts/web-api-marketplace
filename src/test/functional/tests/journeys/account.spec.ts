@@ -322,8 +322,8 @@ test.describe('Signed in', () => {
     'regenerating_the_secret_should_show_a_new_one_once_that_gets_a_token_while_the_old_one_is_refused',
     { tag: '@a11y' },
     async ({ page, axeUtils }) => {
-      // Entra can take a few minutes to accept a new secret
-      test.setTimeout(6 * 60_000);
+      // Entra can take a few minutes to accept a new secret and to stop accepting the old one
+      test.setTimeout(7 * 60_000);
       await createTestApplication(page, 'slc');
       const oldSecret = (await page.locator('#client-secret').innerText()).trim();
       await openTestApplication(page);
@@ -350,7 +350,12 @@ test.describe('Signed in', () => {
             intervals: [10_000],
           })
           .toBe(200);
-        expect((await requestToken(page, token, clientId, oldSecret)).status).toBe(401);
+        await expect
+          .poll(async () => (await requestToken(page, token, clientId, oldSecret)).status, {
+            timeout: 3 * 60_000,
+            intervals: [10_000],
+          })
+          .toBe(401);
       }
     }
   );
