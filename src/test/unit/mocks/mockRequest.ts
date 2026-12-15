@@ -7,8 +7,13 @@ export const mockSession = (data: Partial<SessionData> = {}): Session & Partial<
   const session: Record<string, unknown> =
     data.user && !('idToken' in data) ? { idToken: 'the-id-token', ...data } : { ...data };
 
+  const emptyTheSession = () =>
+    Object.keys(session)
+      .filter(key => typeof session[key] !== 'function')
+      .forEach(key => delete session[key]);
+
   session.regenerate = (callback: (err?: unknown) => void) => {
-    delete session.user;
+    emptyTheSession();
     callback();
     return session;
   };
@@ -17,7 +22,7 @@ export const mockSession = (data: Partial<SessionData> = {}): Session & Partial<
     return session;
   };
   session.destroy = (callback?: (err?: unknown) => void) => {
-    delete session.user;
+    emptyTheSession();
     callback?.();
     return session;
   };
