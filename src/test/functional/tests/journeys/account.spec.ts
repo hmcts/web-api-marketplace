@@ -137,7 +137,7 @@ test.describe('Signed in', () => {
 
       // Only a real APIM gateway accepts the key; stack, preview and local keys are made up.
       const gateway = config.apiGatewayHost;
-      if (gateway && (await gatewayResolves(gateway))) {
+      if (gateway) {
         const key = (await page.locator('#subscription-key').innerText()).trim();
         const scenarios = () =>
           page.request.get(`https://${gateway}/amp/try/slc/scenarios`, {
