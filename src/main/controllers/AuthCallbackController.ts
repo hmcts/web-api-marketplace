@@ -4,6 +4,7 @@ import { Response } from 'express';
 import { AppRequest } from '../interfaces/AppRequest';
 import { entraConfig } from '../modules/entra/config';
 import { Logger } from '../modules/logging';
+import { takeReturnTo } from '../modules/session';
 import { AMP_ADMIN } from '../services/AdminRole';
 import { EntraClaims, ExchangedTokens, exchangeCodeForTokens, expiryOf, verifiedClaims } from '../services/Entra';
 import { EntraUser, saveEntraUser } from '../services/EntraUsers';
@@ -94,6 +95,8 @@ export function startSession(
   user: EntraUser,
   tokens: ExchangedTokens
 ): void {
+  const returnTo = takeReturnTo(req, '/account');
+
   req.session.regenerate(error => {
     if (error) {
       logger.error(`Could not start a session: ${error.message}`);
@@ -107,6 +110,6 @@ export function startSession(
     req.session.refreshToken = tokens.refreshToken;
     req.session.idTokenExpiresAt = expiryOf(tokens.idToken);
     recordSignInSuccess(claims.roles?.includes(AMP_ADMIN) ? 'admin' : 'consumer');
-    req.session.save(() => res.redirect('/account'));
+    req.session.save(() => res.redirect(returnTo));
   });
 }

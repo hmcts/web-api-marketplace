@@ -88,12 +88,26 @@ describe('AuthCallbackController', () => {
     expect(entra.savedUsers.get(ADA.oid)).toMatchObject({ id: first.req.session.user?.id, name: 'Ada King' });
   });
 
-  test('a_sign_in_asked_for_by_another_page_should_still_go_to_the_account', async () => {
+  test('a_sign_in_asked_for_by_another_page_should_go_back_to_that_page', async () => {
     const { res } = await callback(
       backFromEntra(
         { code: CODE, state: STARTED.state },
         { entraSignIn: STARTED, returnTo: '/account/applications/new' }
       )
+    );
+
+    expect(res.redirected).toBe('/account/applications/new');
+  });
+
+  test('a_sign_in_asked_for_by_nothing_in_particular_should_go_to_the_account', async () => {
+    const { res } = await callback(backFromEntra({ code: CODE, state: STARTED.state }, { entraSignIn: STARTED }));
+
+    expect(res.redirected).toBe('/account');
+  });
+
+  test('a_return_to_pointing_off_the_site_should_be_refused_and_go_to_the_account', async () => {
+    const { res } = await callback(
+      backFromEntra({ code: CODE, state: STARTED.state }, { entraSignIn: STARTED, returnTo: '//evil.example.com' })
     );
 
     expect(res.redirected).toBe('/account');
