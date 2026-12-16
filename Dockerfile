@@ -4,7 +4,12 @@ USER root
 RUN corepack enable
 WORKDIR /opt/app
 RUN chown -R hmcts:hmcts /opt/app
-COPY --chown=hmcts:hmcts . .
+# Only what the build needs, named here rather than left to the build context
+COPY --chown=hmcts:hmcts package.json yarn.lock .yarnrc.yml tsconfig.json webpack.config.js ./
+COPY --chown=hmcts:hmcts .yarn ./.yarn
+COPY --chown=hmcts:hmcts webpack ./webpack
+COPY --chown=hmcts:hmcts config ./config
+COPY --chown=hmcts:hmcts src/main ./src/main
 ENV HOME=/tmp
 ENV COREPACK_HOME=/tmp/.corepack
 USER hmcts
