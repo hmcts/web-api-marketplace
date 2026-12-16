@@ -37,6 +37,47 @@ test.describe('Admin, signed in', () => {
     await axeUtils.audit();
   });
 
+  test('an_admin_should_list_applications_and_open_one', { tag: '@a11y' }, async ({ page, axeUtils }) => {
+    await signIn(page, 'admin');
+
+    await page.goto('/admin');
+    await page.locator('#count-applications').click();
+    await expect(page.locator('h1')).toHaveText('Applications');
+    await expect(page.locator('#applications-unavailable')).toHaveCount(0);
+    await axeUtils.audit();
+    test.skip((await page.locator('#applications-none').count()) > 0, 'No applications to open');
+
+    const link = page.locator('#applications-table tbody tr td:first-child a').first();
+    const name = (await link.innerText()).trim();
+    await link.click();
+
+    await expect(page.locator('h1')).toHaveText(name);
+    await expect(page.locator('#client-id')).toBeVisible();
+    await expect(page.locator('#production-credentials-request')).toBeVisible();
+    await axeUtils.audit();
+  });
+
+  test('an_admin_should_list_production_requests_and_open_one', { tag: '@a11y' }, async ({ page, axeUtils }) => {
+    await signIn(page, 'admin');
+
+    await page.goto('/admin');
+    await page.locator('#count-production-requests').click();
+    await expect(page.locator('h1')).toHaveText('Production credentials requests');
+    await expect(page.locator('#requests-unavailable')).toHaveCount(0);
+    await axeUtils.audit();
+    test.skip((await page.locator('#requests-table').count()) === 0, 'No production requests to open');
+
+    const link = page.locator('#requests-table tbody tr td:first-child a').first();
+    const reference = (await link.innerText()).trim();
+    await link.click();
+
+    await expect(page.locator('h1')).toHaveText(reference);
+    await expect(page.locator('#request-status')).toBeVisible();
+    await expect(page.locator('#request-who-asked')).toBeVisible();
+    await expect(page.locator('#request-apis')).toBeVisible();
+    await axeUtils.audit();
+  });
+
   test('a_signed_in_user_without_the_admin_role_should_not_be_offered_the_admin_tab', async ({ page }) => {
     await signIn(page);
 
