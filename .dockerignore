@@ -6,10 +6,8 @@
 
 !package.json
 !yarn.lock
-!version
 !.yarn/**
 !.yarnrc.yml
-!.pnp.cjs
 
 !tsconfig.json
 !webpack/**
