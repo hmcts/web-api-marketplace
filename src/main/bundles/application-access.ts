@@ -1,3 +1,5 @@
+import { holdWhileSubmitting } from './hold-on-submit';
+
 type AccessState = { state: 'granted' } | { state: 'pending' } | { state: 'failed'; message?: string };
 
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
@@ -19,6 +21,40 @@ export async function watchApplicationAccess(
     }
   };
 
+  const release = holdCheckAccess(container);
+  try {
+    await checkUntilSettled(url, csrfToken, attempts, intervalMs, show, container, post, pause);
+  } finally {
+    release();
+  }
+}
+
+// "Check access" asks for the same grant, so it waits while the automatic check runs.
+function holdCheckAccess(container: HTMLElement): () => void {
+  const form = container.querySelector<HTMLFormElement>('#check-access-form');
+  const button = form?.querySelector<HTMLElement>('button');
+  const refuse = (event: Event) => event.preventDefault();
+  form?.addEventListener('submit', refuse);
+  button?.setAttribute('aria-disabled', 'true');
+  return () => {
+    form?.removeEventListener('submit', refuse);
+    button?.removeAttribute('aria-disabled');
+    if (form?.isConnected) {
+      holdWhileSubmitting(form);
+    }
+  };
+}
+
+async function checkUntilSettled(
+  url: string,
+  csrfToken: string,
+  attempts: number,
+  intervalMs: number,
+  show: (text: string) => void,
+  container: HTMLElement,
+  post: (url: string, csrfToken: string) => Promise<AccessState>,
+  pause: (ms: number) => Promise<void>
+): Promise<void> {
   for (let attempt = 1; attempt <= attempts; attempt++) {
     show(`Setting up access… (attempt ${attempt} of ${attempts})`);
     let result: AccessState;
