@@ -328,6 +328,14 @@ describe('Applications', () => {
       expect(call(0).data).toEqual({ shortCode: 'one' });
     });
 
+    test('granting_should_allow_the_backend_thirty_seconds', async () => {
+      answer({ [`POST /applications/${BACKEND_APP.clientId}/roles`]: () => ok() });
+
+      await grantAccess(OWNER, application());
+
+      expect(request.mock.calls[0][0].timeout).toBe(30000);
+    });
+
     test.each([
       [404, 'No service principal yet.'],
       [502, 'Could not assign the app role.'],

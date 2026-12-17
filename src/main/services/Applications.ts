@@ -344,19 +344,23 @@ async function subscribe(
   };
 }
 
+// Granting or removing a role on a new application can take several seconds.
+const ROLE_TIMEOUT_MS = 30000;
+
 async function grantRole(owner: Owner, clientId: string, shortCode: string): Promise<void> {
-  await callBackend(owner, {
-    method: 'POST',
-    url: `/applications/${encodeURIComponent(clientId)}/roles`,
-    data: { shortCode },
-  });
+  await callBackend(
+    owner,
+    { method: 'POST', url: `/applications/${encodeURIComponent(clientId)}/roles`, data: { shortCode } },
+    ROLE_TIMEOUT_MS
+  );
 }
 
 async function revokeRole(owner: Owner, clientId: string, shortCode: string): Promise<void> {
-  await callBackend(owner, {
-    method: 'DELETE',
-    url: `/applications/${encodeURIComponent(clientId)}/roles/${encodeURIComponent(shortCode)}`,
-  });
+  await callBackend(
+    owner,
+    { method: 'DELETE', url: `/applications/${encodeURIComponent(clientId)}/roles/${encodeURIComponent(shortCode)}` },
+    ROLE_TIMEOUT_MS
+  );
 }
 
 async function revoke(owner: Owner, subscriptionName: string): Promise<void> {
