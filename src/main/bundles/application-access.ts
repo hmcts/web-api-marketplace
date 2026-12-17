@@ -23,7 +23,30 @@ export async function watchApplicationAccess(
 
   const release = holdCheckAccess(container);
   try {
-    await checkUntilSettled(url, csrfToken, attempts, intervalMs, show, container, post, pause);
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      show(`Setting up access… (attempt ${attempt} of ${attempts})`);
+      let result: AccessState;
+      try {
+        result = await post(url, csrfToken);
+      } catch {
+        result = { state: 'failed', message: 'The service could not be reached. Try again later.' };
+      }
+
+      if (result.state === 'granted') {
+        container.querySelector('#access-pending')?.remove();
+        container.querySelector('#check-access-form')?.remove();
+        show('Access is set up. These credentials are ready to use.');
+        return;
+      }
+      if (result.state === 'failed') {
+        show(`Access could not be set up: ${result.message ?? 'unknown error'}`);
+        return;
+      }
+      if (attempt < attempts) {
+        await pause(intervalMs);
+      }
+    }
+    show('Access is taking longer than expected. Use "Check access" to try again.');
   } finally {
     release();
   }
@@ -43,42 +66,6 @@ function holdCheckAccess(container: HTMLElement): () => void {
       holdWhileSubmitting(form);
     }
   };
-}
-
-async function checkUntilSettled(
-  url: string,
-  csrfToken: string,
-  attempts: number,
-  intervalMs: number,
-  show: (text: string) => void,
-  container: HTMLElement,
-  post: (url: string, csrfToken: string) => Promise<AccessState>,
-  pause: (ms: number) => Promise<void>
-): Promise<void> {
-  for (let attempt = 1; attempt <= attempts; attempt++) {
-    show(`Setting up access… (attempt ${attempt} of ${attempts})`);
-    let result: AccessState;
-    try {
-      result = await post(url, csrfToken);
-    } catch {
-      result = { state: 'failed', message: 'The service could not be reached. Try again later.' };
-    }
-
-    if (result.state === 'granted') {
-      container.querySelector('#access-pending')?.remove();
-      container.querySelector('#check-access-form')?.remove();
-      show('Access is set up. These credentials are ready to use.');
-      return;
-    }
-    if (result.state === 'failed') {
-      show(`Access could not be set up: ${result.message ?? 'unknown error'}`);
-      return;
-    }
-    if (attempt < attempts) {
-      await pause(intervalMs);
-    }
-  }
-  show('Access is taking longer than expected. Use "Check access" to try again.');
 }
 
 async function postForJson(url: string, csrfToken: string): Promise<AccessState> {
