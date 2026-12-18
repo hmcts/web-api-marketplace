@@ -5,8 +5,9 @@ import { config } from '../../utils/config.utils';
 import { gatewayResolves } from '../../utils/gateway';
 import { signIn } from '../../utils/sign-in';
 
-// Every project signs in as one user capped at 5 applications, so journeys run serially.
-const JOURNEY_PROJECTS = ['chrome', 'edge'];
+// Every project signs in as one user capped at 5 applications, and every journey writes to Entra,
+// so they run serially in Chrome alone: two browsers at once only made Entra refuse concurrent writes.
+const JOURNEY_PROJECTS = ['chrome'];
 let appName: string;
 
 async function deleteTestApplication(page: Page): Promise<void> {
@@ -73,7 +74,7 @@ test.describe('Signed in', () => {
   test.describe.configure({ mode: 'serial' });
 
   test.beforeEach(async ({ page }, testInfo) => {
-    test.skip(!JOURNEY_PROJECTS.includes(testInfo.project.name), 'Signed-in journeys run in chrome and edge only');
+    test.skip(!JOURNEY_PROJECTS.includes(testInfo.project.name), 'Signed-in journeys run in chrome only');
     appName = `Web Functional ${testInfo.project.name}`;
     await signIn(page);
     await deleteTestApplication(page);
@@ -153,36 +154,41 @@ test.describe('Signed in', () => {
     }
   );
 
-  test('access_to_an_application_with_two_apis_should_finish_being_set_up_however_often_access_is_checked', async ({
-    page,
-  }) => {
-    // Entra can take a couple of minutes to accept the role grants for a new application
-    test.setTimeout(5 * 60_000);
-    await createTestApplication(page, 2);
-    await page.goto('/account/applications');
-    await page.getByRole('link', { name: appName }).click();
+  // Nightly only, like every journey that waits minutes on Entra: a merge should not fail on a slow day there
+  test(
+    'access_to_an_application_with_two_apis_should_finish_being_set_up_however_often_access_is_checked',
+    {
+      tag: '@nightly',
+    },
+    async ({ page }) => {
+      // Entra can take a couple of minutes to accept the role grants for a new application
+      test.setTimeout(5 * 60_000);
+      await createTestApplication(page, 2);
+      await page.goto('/account/applications');
+      await page.getByRole('link', { name: appName }).click();
 
-    await expect
-      .poll(
-        async () => {
-          if ((await page.locator('#access-granted').count()) > 0) {
-            return true;
-          }
-          // The page's own retries remove the button once access is set up; a reload then shows it.
-          const checkAccess = page.locator('#check-access');
-          if (await checkAccess.isVisible()) {
-            await checkAccess.click();
-          } else {
-            await page.reload();
-          }
-          await page.waitForLoadState();
-          return (await page.locator('#access-granted').count()) > 0;
-        },
-        { timeout: 4 * 60_000, intervals: [15_000] }
-      )
-      .toBe(true);
-    await expect(page.locator('#access-granted')).toHaveText('Set up');
-  });
+      await expect
+        .poll(
+          async () => {
+            if ((await page.locator('#access-granted').count()) > 0) {
+              return true;
+            }
+            // The page's own retries remove the button once access is set up; a reload then shows it.
+            const checkAccess = page.locator('#check-access');
+            if (await checkAccess.isVisible()) {
+              await checkAccess.click();
+            } else {
+              await page.reload();
+            }
+            await page.waitForLoadState();
+            return (await page.locator('#access-granted').count()) > 0;
+          },
+          { timeout: 4 * 60_000, intervals: [15_000] }
+        )
+        .toBe(true);
+      await expect(page.locator('#access-granted')).toHaveText('Set up');
+    }
+  );
 
   test('a_name_that_is_too_short_should_show_an_error', { tag: '@a11y' }, async ({ page, axeUtils }) => {
     await page.goto('/account/applications/new/details');
@@ -317,7 +323,7 @@ test.describe('Signed in', () => {
 
   test(
     'regenerating_the_secret_should_show_a_new_one_once_that_gets_a_token_while_the_old_one_is_refused',
-    { tag: '@a11y' },
+    { tag: ['@a11y', '@nightly'] },
     async ({ page, axeUtils }) => {
       // Entra can take a few minutes to accept a new secret and to stop accepting the old one
       test.setTimeout(7 * 60_000);
@@ -357,71 +363,75 @@ test.describe('Signed in', () => {
     }
   );
 
-  test('every_api_should_answer_try_it_now_with_the_applications_key_and_token', async ({ page }) => {
-    // Entra can take a few minutes to accept a new application
-    test.setTimeout(8 * 60_000);
-    const gateway = config.apiGatewayHost;
-    test.skip(!gateway || !(await gatewayResolves(gateway)), 'Try It Now needs a real APIM gateway');
+  test(
+    'every_api_should_answer_try_it_now_with_the_applications_key_and_token',
+    { tag: '@nightly' },
+    async ({ page }) => {
+      // Entra can take a few minutes to accept a new application
+      test.setTimeout(8 * 60_000);
+      const gateway = config.apiGatewayHost;
+      test.skip(!gateway || !(await gatewayResolves(gateway)), 'Try It Now needs a real APIM gateway');
 
-    await page.goto('/api-catalogue');
-    await createTestApplication(
-      page,
-      await page.locator('#main-content a.govuk-link[href^="/api-catalogue/"]').count()
-    );
-    const secret = (await page.locator('#client-secret').innerText()).trim();
-    await openTestApplication(page);
-    const clientId = (await page.locator('#client-id').innerText()).trim();
-    const shortCodes = await page
-      .locator('#application-apis a[href*="/apis/"]')
-      .evaluateAll(links => links.map(link => link.getAttribute('href')!.split('/').pop()!));
-    expect(shortCodes.length).toBeGreaterThan(0);
+      await page.goto('/api-catalogue');
+      await createTestApplication(
+        page,
+        await page.locator('#main-content a.govuk-link[href^="/api-catalogue/"]').count()
+      );
+      const secret = (await page.locator('#client-secret').innerText()).trim();
+      await openTestApplication(page);
+      const clientId = (await page.locator('#client-id').innerText()).trim();
+      const shortCodes = await page
+        .locator('#application-apis a[href*="/apis/"]')
+        .evaluateAll(links => links.map(link => link.getAttribute('href')!.split('/').pop()!));
+      expect(shortCodes.length).toBeGreaterThan(0);
 
-    for (const shortCode of shortCodes) {
-      await test.step(shortCode, async () => {
-        await openTestApplication(page);
-        const token = await tokenRequestFor(page, shortCode);
-        await page.locator(`#application-apis a[href$="/apis/${shortCode}"]`).click();
-        await page.locator('#show-subscription-key summary').click();
-        const key = (await page.locator('#subscription-key').innerText()).trim();
+      for (const shortCode of shortCodes) {
+        await test.step(shortCode, async () => {
+          await openTestApplication(page);
+          const token = await tokenRequestFor(page, shortCode);
+          await page.locator(`#application-apis a[href$="/apis/${shortCode}"]`).click();
+          await page.locator('#show-subscription-key summary').click();
+          const key = (await page.locator('#subscription-key').innerText()).trim();
 
-        const getScenarios = () =>
-          page.request.get(`https://${gateway}/amp/try/${shortCode}/scenarios`, {
-            headers: { 'Ocp-Apim-Subscription-Key': key },
-          });
-        // A new subscription key takes a moment to be accepted
-        await expect
-          .poll(async () => (await getScenarios()).status(), { timeout: 60_000, intervals: [10_000] })
-          .not.toBe(401);
-        const scenarios = await getScenarios();
-        expect.soft(scenarios.status(), `${shortCode} /scenarios`).toBe(200);
-        if (scenarios.status() !== 200) {
-          return;
-        }
-        const scenario = ((await scenarios.json()).scenarios as { request: string; status: number }[]).find(
-          s => s.status === 200 && s.request.startsWith('GET ')
-        );
-        expect(scenario, `${shortCode} has a recorded GET that answers 200`).toBeTruthy();
-        const url = `https://${gateway}/amp/try${scenario!.request.replace(/^GET /, '')}`;
+          const getScenarios = () =>
+            page.request.get(`https://${gateway}/amp/try/${shortCode}/scenarios`, {
+              headers: { 'Ocp-Apim-Subscription-Key': key },
+            });
+          // A new subscription key takes a moment to be accepted
+          await expect
+            .poll(async () => (await getScenarios()).status(), { timeout: 60_000, intervals: [10_000] })
+            .not.toBe(401);
+          const scenarios = await getScenarios();
+          expect.soft(scenarios.status(), `${shortCode} /scenarios`).toBe(200);
+          if (scenarios.status() !== 200) {
+            return;
+          }
+          const scenario = ((await scenarios.json()).scenarios as { request: string; status: number }[]).find(
+            s => s.status === 200 && s.request.startsWith('GET ')
+          );
+          expect(scenario, `${shortCode} has a recorded GET that answers 200`).toBeTruthy();
+          const url = `https://${gateway}/amp/try${scenario!.request.replace(/^GET /, '')}`;
 
-        // A fresh token each time, so it carries the API's role once Entra has granted it
-        await expect.soft
-          .poll(
-            async () => {
-              const response = await requestToken(page, token, clientId, secret);
-              if (response.status !== 200) {
-                return response.status;
-              }
-              const call = await page.request.get(url, {
-                headers: { 'Ocp-Apim-Subscription-Key': key, Authorization: `Bearer ${response.body.access_token}` },
-              });
-              return call.status();
-            },
-            { message: scenario!.request, timeout: 3 * 60_000, intervals: [15_000] }
-          )
-          .toBe(200);
-      });
+          // A fresh token each time, so it carries the API's role once Entra has granted it
+          await expect.soft
+            .poll(
+              async () => {
+                const response = await requestToken(page, token, clientId, secret);
+                if (response.status !== 200) {
+                  return response.status;
+                }
+                const call = await page.request.get(url, {
+                  headers: { 'Ocp-Apim-Subscription-Key': key, Authorization: `Bearer ${response.body.access_token}` },
+                });
+                return call.status();
+              },
+              { message: scenario!.request, timeout: 3 * 60_000, intervals: [15_000] }
+            )
+            .toBe(200);
+        });
+      }
     }
-  });
+  );
 
   test('signing_out_should_end_the_session', async ({ page }) => {
     await page.goto('/account');

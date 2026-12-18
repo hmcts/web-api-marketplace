@@ -21,6 +21,7 @@ export interface Config {
     admin?: TestAccountCredentials;
   };
   allBrowsers: boolean;
+  withEdge: boolean;
   accessibilityAuditBrowser?: string;
 }
 
@@ -38,8 +39,9 @@ function developerPortalHostFor(webHost: string): string | undefined {
   return DEVELOPER_PORTAL_HOSTS.find(([suffix]) => webHost.endsWith(suffix))?.[1];
 }
 
-const allBrowsers = process.env.PLAYWRIGHT_BROWSERS?.trim().toLowerCase() === 'all';
-const preview = process.env.ENV?.trim().toLowerCase() === 'preview';
+const browsers = process.env.PLAYWRIGHT_BROWSERS?.trim().toLowerCase();
+const allBrowsers = browsers === 'all';
+const withEdge = browsers === 'edge-chrome';
 
 const homePageUrl = getEnvVar('TEST_URL', 'https://localhost:3344');
 
@@ -55,14 +57,12 @@ export const config: Config = {
     admin: credentials('AMP_TEST_ADMIN_EMAIL', 'AMP_TEST_ADMIN_PASSWORD'),
   },
   allBrowsers,
+  withEdge,
   accessibilityAuditBrowser: accessibilityAuditBrowser(),
 };
 
 function accessibilityAuditBrowser(): string | undefined {
-  if (allBrowsers) {
-    return undefined;
-  }
-  return preview ? 'edge' : 'chrome';
+  return allBrowsers ? undefined : 'chrome';
 }
 
 function credentials(emailVar: string, passwordVar: string): TestAccountCredentials | undefined {
