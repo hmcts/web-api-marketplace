@@ -184,12 +184,14 @@ function resolveProjects() {
     grepInvert: /@performance/,
   }));
 
-  if (process.env.ENV?.trim().toLowerCase() === 'preview') {
-    return [setupProject, edgeProject];
+  // A merge runs Chrome alone, so only one set of signed-in journeys writes to Entra at a time.
+  // Edge runs in the nightly, which also sets edge-chrome after a service deploy.
+  if (functionalConfig.allBrowsers) {
+    return [setupProject, edgeProject, ...standardProjects];
   }
-  return functionalConfig.allBrowsers
-    ? [setupProject, edgeProject, ...standardProjects]
-    : [setupProject, edgeProject, standardProjects[0]];
+  return functionalConfig.withEdge
+    ? [setupProject, edgeProject, standardProjects[0]]
+    : [setupProject, standardProjects[0]];
 }
 
 const config = defineConfig({
