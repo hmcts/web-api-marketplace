@@ -13,9 +13,9 @@ services:
     environment:
       PORT: '3344'
       API_URL: http://marketplace-api:8080
-      SESSION_SECRET: local-session-secret
+      SESSION_SECRET: ${SESSION_SECRET:?Create .env first, see the README}
       ENTRA_CLIENT_ID: local-web-api-marketplace
-      ENTRA_CLIENT_SECRET: local-mock-only
+      ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:?Create .env first, see the README}
       ENTRA_TENANT_ID: 00000000-0000-4000-8000-00000000c1a0
       ENTRA_AUTHORIZE_ENDPOINT: http://localhost:4600/00000000-0000-4000-8000-00000000c1a0/authorize
       ENTRA_TOKEN_ENDPOINT: http://localhost:4600/00000000-0000-4000-8000-00000000c1a0/token
