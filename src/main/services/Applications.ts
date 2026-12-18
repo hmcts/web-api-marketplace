@@ -218,6 +218,7 @@ export type AccessResult = { state: 'granted' } | { state: 'pending' } | { state
 const RETRYABLE = [404, 502];
 
 // A new service principal gives 404 then 502 until assignable; 500 means a missing permission.
+// No answer is pending too: granting again is harmless, and the grant may still have gone through.
 export async function grantAccess(owner: Owner, application: Application): Promise<AccessResult> {
   if (application.accessGranted) {
     return { state: 'granted' };
@@ -227,7 +228,11 @@ export async function grantAccess(owner: Owner, application: Application): Promi
       await grantRole(owner, application.clientId, shortCode);
     }
   } catch (error) {
-    if (error instanceof BackendError && RETRYABLE.includes(error.status as number) && !error.signInAgain) {
+    if (
+      error instanceof BackendError &&
+      !error.signInAgain &&
+      (error.status === undefined || RETRYABLE.includes(error.status))
+    ) {
       return { state: 'pending' };
     }
     if (error instanceof BackendError && error.status !== undefined && !error.signInAgain) {

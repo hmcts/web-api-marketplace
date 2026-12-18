@@ -8,7 +8,7 @@ function page(attempts = 8, interval = 15): HTMLElement {
     <div id="application-access" data-access-url="/account/applications/client-1/access" data-attempts="${attempts}" data-interval="${interval}" data-csrf-token="the-token">
       <div id="access-pending">These credentials will not work yet.</div>
       <p id="access-status"></p>
-      <form id="check-access-form"></form>
+      <form id="check-access-form"><button id="check-access">Check access</button></form>
     </div>`;
   return document.getElementById('application-access') as HTMLElement;
 }
@@ -77,5 +77,27 @@ describe('application-access bundle', () => {
       credentials: 'same-origin',
     });
     expect(status()).toBe('Access is set up. These credentials are ready to use.');
+  });
+
+  test('check_access_should_wait_while_the_automatic_check_runs', async () => {
+    let answer: (state: { state: 'failed'; message: string }) => void = () => undefined;
+    const post = jest.fn().mockReturnValue(new Promise(resolve => (answer = resolve)));
+    const container = page();
+    const form = document.getElementById('check-access-form') as HTMLFormElement;
+
+    const watching = watchApplicationAccess(container, post, jest.fn());
+    const whileChecking = new Event('submit', { cancelable: true });
+    form.dispatchEvent(whileChecking);
+
+    expect(whileChecking.defaultPrevented).toBe(true);
+    expect(document.getElementById('check-access')?.getAttribute('aria-disabled')).toBe('true');
+
+    answer({ state: 'failed', message: 'Graph refused.' });
+    await watching;
+    const afterwards = new Event('submit', { cancelable: true });
+    form.dispatchEvent(afterwards);
+
+    expect(afterwards.defaultPrevented).toBe(false);
+    expect(document.getElementById('check-access')?.getAttribute('aria-disabled')).toBe('true');
   });
 });

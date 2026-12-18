@@ -350,8 +350,14 @@ describe('Applications', () => {
       expect(request).not.toHaveBeenCalled();
     });
 
-    test('an_unreachable_backend_should_throw', async () => {
-      request.mockRejectedValue(new Error('timeout'));
+    test('a_grant_with_no_answer_should_be_pending_as_it_may_still_go_through', async () => {
+      request.mockRejectedValue(new Error('timeout of 10000ms exceeded'));
+
+      await expect(grantAccess(OWNER, application())).resolves.toEqual({ state: 'pending' });
+    });
+
+    test('a_session_the_backend_no_longer_knows_should_still_throw', async () => {
+      answer({ 'POST /applications/*': () => refused(404, 'Sign in again.') });
 
       await expect(grantAccess(OWNER, application())).rejects.toBeInstanceOf(BackendError);
     });

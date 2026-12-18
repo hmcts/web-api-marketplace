@@ -22,7 +22,7 @@
       iconFallbackText: "Warning"
     }) }}
 
-    <form method="post" action="/account/applications/{{ application.id }}/delete" novalidate>
+    <form method="post" action="/account/applications/{{ application.id }}/delete" novalidate data-hold-on-submit>
       {{ csrfField() }}
       <input type="hidden" name="confirm" value="yes">
       <div class="govuk-button-group">
