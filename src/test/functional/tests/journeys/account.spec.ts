@@ -74,6 +74,8 @@ test.describe('Signed in', () => {
   test.describe.configure({ mode: 'serial' });
 
   test.beforeEach(async ({ page }, testInfo) => {
+    // Skipped outside Chrome on purpose: the journeys share one test user and write to Entra,
+    // so running them in a second browser at the same time only makes Entra refuse the writes.
     test.skip(!JOURNEY_PROJECTS.includes(testInfo.project.name), 'Signed-in journeys run in chrome only');
     appName = `Web Functional ${testInfo.project.name}`;
     await signIn(page);
