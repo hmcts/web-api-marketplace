@@ -36,10 +36,6 @@
     }
   },
   "signUpHook": {
-    "enabled": {
-      "__name": "SIGN_UP_HOOK_ENABLED",
-      "__format": "json"
-    },
     "clientId": "SIGN_UP_HOOK_CLIENT_ID",
     "allowedDomains": "SIGN_UP_HOOK_ALLOWED_DOMAINS"
   },

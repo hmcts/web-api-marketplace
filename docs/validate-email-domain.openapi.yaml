@@ -12,7 +12,7 @@ info:
 
     - It runs for new accounts only, never when an existing user signs in.
     - Entra waits 2 seconds for an answer and retries once.
-    - It exists only where `SIGN_UP_HOOK_ENABLED` is `true`.
+    - It refuses every call in an environment where `SIGN_UP_HOOK_CLIENT_ID` is not set.
 servers:
   - url: https://amp-marketplace-web.sandbox.platform.hmcts.net
     description: Sandbox
@@ -72,14 +72,12 @@ paths:
         '400':
           description: The caller was verified but the body is not valid JSON.
         '401':
-          description: The token is missing, invalid, expired, or was not issued to Entra. The body is not read.
+          description: The token is missing, invalid, expired, or was not issued to Entra, or this environment has no hook. The body is not read.
           headers:
             WWW-Authenticate:
               schema:
                 type: string
                 const: Bearer
-        '404':
-          description: The check is switched off in this environment.
 components:
   securitySchemes:
     entraToken:

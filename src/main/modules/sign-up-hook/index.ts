@@ -31,19 +31,17 @@ const logger = Logger.getLogger('sign-up-hook');
 
 // Entra calls this part way through a sign-up, once the email is verified, to ask whether it may continue.
 export class SignUpHook {
-  public constructor(private readonly hook: SignUpHookConfig | undefined) {}
+  public constructor(private readonly hook: SignUpHookConfig) {}
 
   // Register before the body parsers and session: a caller must be verified before its body is read.
   public enableFor(app: Application): void {
-    if (this.hook) {
-      app.post(
-        SIGN_UP_HOOK_PATH,
-        entraOnly(this.hook.clientId),
-        json(),
-        correlationMiddleware,
-        checkDomain(this.hook.allowedDomains)
-      );
-    }
+    app.post(
+      SIGN_UP_HOOK_PATH,
+      entraOnly(this.hook.clientId),
+      json(),
+      correlationMiddleware,
+      checkDomain(this.hook.allowedDomains)
+    );
   }
 }
 
@@ -66,6 +64,9 @@ function entraOnly(clientId: string): RequestHandler {
 }
 
 async function callerOf(token: string | undefined, clientId: string): Promise<void> {
+  if (!clientId) {
+    throw new Error('SIGN_UP_HOOK_CLIENT_ID is not set');
+  }
   if (!token) {
     throw new Error('no bearer token');
   }

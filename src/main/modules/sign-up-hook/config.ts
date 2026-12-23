@@ -5,12 +5,8 @@ export interface SignUpHookConfig {
   allowedDomains: string[];
 }
 
-// Undefined when switched off. Checked at startup, as a missing setting would let the wrong people in or keep everyone out.
-export function signUpHookConfig(): SignUpHookConfig | undefined {
-  if (config.get<boolean>('signUpHook.enabled') !== true) {
-    return undefined;
-  }
-
+// The client ID is blank where Entra has no hook. Where it has one, an empty domain list would block every sign-up.
+export function signUpHookConfig(): SignUpHookConfig {
   const clientId = config.get<string>('signUpHook.clientId');
   const allowedDomains = config
     .get<string>('signUpHook.allowedDomains')
@@ -18,11 +14,8 @@ export function signUpHookConfig(): SignUpHookConfig | undefined {
     .map(domain => domain.trim().toLowerCase())
     .filter(Boolean);
 
-  if (!clientId) {
-    throw new Error('Cannot start: SIGN_UP_HOOK_ENABLED is true but SIGN_UP_HOOK_CLIENT_ID is not set.');
-  }
-  if (!allowedDomains.length) {
-    throw new Error('Cannot start: SIGN_UP_HOOK_ENABLED is true but SIGN_UP_HOOK_ALLOWED_DOMAINS is empty.');
+  if (clientId && !allowedDomains.length) {
+    throw new Error('Cannot start: SIGN_UP_HOOK_CLIENT_ID is set but SIGN_UP_HOOK_ALLOWED_DOMAINS is empty.');
   }
   return { clientId, allowedDomains };
 }

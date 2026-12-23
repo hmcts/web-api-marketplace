@@ -158,12 +158,14 @@ domains and shows everyone else a "Registration is not available" page. It appli
 Only Entra can call it: the token it sends is checked before the request is read. The contract is in
 [`docs/validate-email-domain.openapi.yaml`](docs/validate-email-domain.openapi.yaml).
 
-It is off unless `SIGN_UP_HOOK_ENABLED` is `true`. When it is on, the app will not start without:
+It refuses every call until the environment has a hook, set up with:
 
 | Setting                        | Value                                                                                     |
 | ------------------------------ | ----------------------------------------------------------------------------------------- |
 | `SIGN_UP_HOOK_CLIENT_ID`       | The hook's client ID, `entra-app-amp-sign-up-domain-check-client-id` in the Entra vault   |
 | `SIGN_UP_HOOK_ALLOWED_DOMAINS` | Comma separated, such as `hmcts.net,justice.gov.uk`. Subdomains must be listed separately |
+
+With a client ID but no domains, the app will not start.
 
 The hook itself, and the user flows that use it, are managed in hmcts/external-entra-id.
 

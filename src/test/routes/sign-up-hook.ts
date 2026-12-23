@@ -14,7 +14,6 @@ const HOOK_PATH = '/entra/validate-email-domain';
 const HOOK_CLIENT_ID = '11111111-1111-1111-1111-111111111111';
 const ENTRA_CALLER = '99045fe1-7639-4a75-9d4a-577b6ca3810f';
 const SETTINGS = {
-  SIGN_UP_HOOK_ENABLED: 'true',
   SIGN_UP_HOOK_CLIENT_ID: HOOK_CLIENT_ID,
   SIGN_UP_HOOK_ALLOWED_DOMAINS: 'hmcts.net,justice.gov.uk',
 };
@@ -136,15 +135,15 @@ describe('Entra asking whether a sign-up may continue', () => {
     expect(res.headers['set-cookie']).to.equal(undefined);
   });
 
-  test('endpoint_should_not_exist_when_switched_off', async () => {
-    const switchedOff = appWith({ ...SETTINGS, SIGN_UP_HOOK_ENABLED: 'false' });
+  test.each([HOOK_CLIENT_ID, ''])('environment_without_a_hook_should_refuse_a_token_for_"%s"', async aud => {
+    const withoutHook = appWith({ SIGN_UP_HOOK_CLIENT_ID: '', SIGN_UP_HOOK_ALLOWED_DOMAINS: '' });
 
-    const res = await request(switchedOff)
+    const res = await request(withoutHook)
       .post(HOOK_PATH)
-      .set('Authorization', `Bearer ${await token()}`)
+      .set('Authorization', `Bearer ${await token(ENTRA_CALLER, { aud })}`)
       .send(signUpFrom('ada@hmcts.net'));
 
-    expect(res.status).to.equal(404);
+    expect(res.status).to.equal(401);
   });
 
   function ask(body: object, bearer: string) {

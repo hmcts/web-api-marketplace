@@ -61,26 +61,20 @@ describe('sign-up domain check', () => {
 });
 
 describe('sign-up hook settings', () => {
-  test('switched_off_hook_should_need_no_settings', () => {
-    settings = { enabled: false };
+  test('environment_without_a_hook_should_still_start', () => {
+    settings = { clientId: '', allowedDomains: '' };
 
-    expect(signUpHookConfig()).toBeUndefined();
+    expect(signUpHookConfig()).toEqual({ clientId: '', allowedDomains: [] });
   });
 
   test('domains_should_be_trimmed_and_lower_cased', () => {
-    settings = { enabled: true, clientId: 'hook', allowedDomains: ' HMCTS.net, justice.gov.uk ,' };
+    settings = { clientId: 'hook', allowedDomains: ' HMCTS.net, justice.gov.uk ,' };
 
     expect(signUpHookConfig()).toEqual({ clientId: 'hook', allowedDomains: DOMAINS });
   });
 
-  test('missing_client_id_should_stop_the_app_starting', () => {
-    settings = { enabled: true, clientId: '', allowedDomains: 'hmcts.net' };
-
-    expect(() => signUpHookConfig()).toThrow('SIGN_UP_HOOK_CLIENT_ID');
-  });
-
-  test('empty_domain_list_should_stop_the_app_starting', () => {
-    settings = { enabled: true, clientId: 'hook', allowedDomains: ' , ' };
+  test('hook_with_an_empty_domain_list_should_stop_the_app_starting', () => {
+    settings = { clientId: 'hook', allowedDomains: ' , ' };
 
     expect(() => signUpHookConfig()).toThrow('SIGN_UP_HOOK_ALLOWED_DOMAINS');
   });
