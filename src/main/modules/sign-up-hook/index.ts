@@ -13,7 +13,7 @@ export const SIGN_UP_CHECKED = 'SIGN_UP_CHECKED';
 const ENTRA_CALLER_APP_ID = '99045fe1-7639-4a75-9d4a-577b6ca3810f';
 
 // Microsoft documents `email`, but Entra sends `emailAddress`.
-const EMAIL_TYPES = ['email', 'emailAddress'];
+const EMAIL_TYPES = new Set<unknown>(['email', 'emailAddress']);
 
 const CONTINUE = { '@odata.type': 'microsoft.graph.attributeCollectionStart.continueWithDefaultBehavior' };
 const BLOCK = {
@@ -103,7 +103,7 @@ function emailIn(event: { data?: { userSignUpInfo?: { identities?: unknown } } }
     return undefined;
   }
   const email = (identities as (Identity | null)[]).find(identity =>
-    EMAIL_TYPES.includes(identity?.signInType as string)
+    EMAIL_TYPES.has(identity?.signInType)
   )?.issuerAssignedId;
   return typeof email === 'string' ? email : undefined;
 }
