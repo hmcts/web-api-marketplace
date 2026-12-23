@@ -150,6 +150,27 @@ An environment with no tenant yet sets `ENTRA_ENABLED=false` instead. The server
 with none of these, and sign in says it is unavailable. Only the exact value `false` switches
 it off, so an environment that has just forgotten its settings still refuses to start.
 
+### Sign-up domain check
+
+Entra can ask this app whether a sign-up may continue, once the person's email is verified. It calls
+`POST /entra/validate-email-domain` (`modules/sign-up-hook`), which accepts the listed email
+domains and shows everyone else a "Registration is not available" page. It applies to new accounts only.
+Only Entra can call it: the token it sends is checked before the request is read. The contract is in
+[`docs/validate-email-domain.openapi.yaml`](docs/validate-email-domain.openapi.yaml).
+
+It refuses every call until the environment has a hook, set up with:
+
+| Setting                        | Value                                                                                     |
+| ------------------------------ | ----------------------------------------------------------------------------------------- |
+| `SIGN_UP_HOOK_CLIENT_ID`       | The hook's client ID, `entra-app-amp-sign-up-domain-check-client-id` in the Entra vault   |
+| `SIGN_UP_HOOK_ALLOWED_DOMAINS` | Comma separated, such as `hmcts.net,justice.gov.uk`. Subdomains must be listed separately |
+
+With a client ID but no domains, the app will not start.
+
+The hook itself, and the user flows that use it, are managed in hmcts/external-entra-id.
+
+### Redirect URIs
+
 `https://localhost:3344/auth/callback` and `https://localhost:3344/` must both be registered
 as redirect URIs on the app registration: the first for signing in, the second for coming
 back after signing out. They are managed in hmcts/external-entra-id

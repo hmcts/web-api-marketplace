@@ -35,6 +35,10 @@
       "__format": "json"
     }
   },
+  "signUpHook": {
+    "clientId": "SIGN_UP_HOOK_CLIENT_ID",
+    "allowedDomains": "SIGN_UP_HOOK_ALLOWED_DOMAINS"
+  },
   "applications": {
     "role": "APPLICATIONS_ROLE",
     "maxPerUser": {
