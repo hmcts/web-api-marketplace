@@ -20,6 +20,8 @@ import { Logger } from './modules/logging';
 import { Nunjucks } from './modules/nunjucks';
 import { PropertiesVolume } from './modules/properties-volume';
 import { Session } from './modules/session';
+import { SignUpHook } from './modules/sign-up-hook';
+import { signUpHookConfig } from './modules/sign-up-hook/config';
 import { configureDataStore } from './modules/store';
 import { isMarketplaceAdmin } from './services/AdminRole';
 import { builds } from './services/BuildInfo';
@@ -58,6 +60,8 @@ app.get('/favicon.ico', limiter, (req, res) => {
 
 // Ahead of the session, so static files skip body parsing, the session and token refresh.
 app.use(express.static(path.join(__dirname, 'public')));
+
+new SignUpHook(signUpHookConfig()).enableFor(app);
 
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: false }));

@@ -56,6 +56,11 @@
     "redirectUri": "",
     "postLogoutRedirectUri": ""
   },
+  "signUpHook": {
+    "enabled": false,
+    "clientId": "",
+    "allowedDomains": ""
+  },
   "applications": {
     "maxPerUser": 5
   },

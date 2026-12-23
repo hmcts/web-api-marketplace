@@ -88,12 +88,17 @@ export async function refreshedClaims(idToken: string): Promise<EntraClaims> {
   return claimsFrom(await verifiedPayload(idToken));
 }
 
-async function verifiedPayload(idToken: string): Promise<JWTPayload> {
+// The app a token was issued to, for calls Entra makes to us. Such a token is for an API, so its audience is not ours.
+export async function verifiedApiCaller(token: string, audience: string): Promise<unknown> {
+  return (await verifiedPayload(token, audience)).azp;
+}
+
+async function verifiedPayload(token: string, audience = entraConfig.clientId): Promise<JWTPayload> {
   const { issuer, keys } = await tenant();
-  const { payload } = await jwtVerify(idToken, keys, {
+  const { payload } = await jwtVerify(token, keys, {
     algorithms: ['RS256'],
     issuer,
-    audience: entraConfig.clientId,
+    audience,
     clockTolerance: 60,
   });
   return payload;

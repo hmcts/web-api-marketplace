@@ -1,0 +1,170 @@
+openapi: 3.1.0
+info:
+  title: API Marketplace email domain validation
+  version: 1.0.0
+  description: |
+    Called by Microsoft Entra External ID part way through a sign-up, once the person's email is verified,
+    to ask whether the sign-up may continue. It is not for people or other services to call.
+
+    The contract is Microsoft's, for the `OnAttributeCollectionStart` event of a custom authentication
+    extension:
+    https://learn.microsoft.com/en-us/entra/identity-platform/custom-extension-attribute-collection
+
+    - It runs for new accounts only, never when an existing user signs in.
+    - Entra waits 2 seconds for an answer and retries once.
+    - It exists only where `SIGN_UP_HOOK_ENABLED` is `true`.
+servers:
+  - url: https://amp-marketplace-web.sandbox.platform.hmcts.net
+    description: Sandbox
+paths:
+  /entra/validate-email-domain:
+    post:
+      operationId: validateEmailDomain
+      summary: Validate the email domain of someone signing up
+      description: |
+        Continues when the whole email domain is in `SIGN_UP_HOOK_ALLOWED_DOMAINS`, ignoring case. A subdomain
+        has to be listed separately. Any other domain, or a request with no email, gets the block page.
+      security:
+        - entraToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignUpEvent'
+            examples:
+              signUp:
+                summary: Someone signing up
+                value:
+                  type: microsoft.graph.authenticationEvent.attributeCollectionStart
+                  data:
+                    '@odata.type': microsoft.graph.onAttributeCollectionStartCalloutData
+                    userSignUpInfo:
+                      attributes: {}
+                      identities:
+                        - signInType: emailAddress
+                          issuer: hmctsextsbox.onmicrosoft.com
+                          issuerAssignedId: ada@hmcts.net
+      responses:
+        '200':
+          description: The answer. A blocked sign-up is also a 200, as Entra reads the decision from the body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignUpDecision'
+              examples:
+                continue:
+                  summary: Accepted domain
+                  value:
+                    data:
+                      '@odata.type': microsoft.graph.onAttributeCollectionStartResponseData
+                      actions:
+                        - '@odata.type': microsoft.graph.attributeCollectionStart.continueWithDefaultBehavior
+                block:
+                  summary: Any other domain, or no email
+                  value:
+                    data:
+                      '@odata.type': microsoft.graph.onAttributeCollectionStartResponseData
+                      actions:
+                        - '@odata.type': microsoft.graph.attributeCollectionStart.showBlockPage
+                          title: Registration is not available
+                          message: You need an email address from an approved organisation to register.
+        '400':
+          description: The caller was verified but the body is not valid JSON.
+        '401':
+          description: The token is missing, invalid, expired, or was not issued to Entra. The body is not read.
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                const: Bearer
+        '404':
+          description: The check is switched off in this environment.
+components:
+  securitySchemes:
+    entraToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        A token Entra issues to itself for the call, signed with RS256 by the environment's external tenant.
+
+        | Claim | Must be |
+        | ----- | ------- |
+        | `iss` | `https://<tenant-id>.ciamlogin.com/<tenant-id>/v2.0` |
+        | `aud` | The client ID of the hook's app registration (`SIGN_UP_HOOK_CLIENT_ID`) |
+        | `azp` | `99045fe1-7639-4a75-9d4a-577b6ca3810f`, Microsoft's app that calls hooks, the same in every tenant |
+        | `exp` | Not passed, with 60 seconds of leeway |
+  schemas:
+    SignUpEvent:
+      type: object
+      description: Only `data.userSignUpInfo.identities` is used. Entra sends other fields, which are ignored.
+      properties:
+        type:
+          type: string
+        data:
+          type: object
+          properties:
+            '@odata.type':
+              type: string
+            userSignUpInfo:
+              type: object
+              properties:
+                attributes:
+                  type: object
+                  additionalProperties: true
+                identities:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Identity'
+    Identity:
+      type: object
+      properties:
+        signInType:
+          type: string
+          description: |
+            The email is read from the first identity of type `emailAddress`, which Entra sends, or `email`, which
+            Microsoft documents.
+          examples: [emailAddress]
+        issuer:
+          type: string
+        issuerAssignedId:
+          type: string
+          description: The email address. It is never logged, only its domain.
+    SignUpDecision:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: ['@odata.type', actions]
+          properties:
+            '@odata.type':
+              type: string
+              const: microsoft.graph.onAttributeCollectionStartResponseData
+            actions:
+              type: array
+              minItems: 1
+              maxItems: 1
+              items:
+                oneOf:
+                  - $ref: '#/components/schemas/Continue'
+                  - $ref: '#/components/schemas/ShowBlockPage'
+    Continue:
+      type: object
+      required: ['@odata.type']
+      properties:
+        '@odata.type':
+          type: string
+          const: microsoft.graph.attributeCollectionStart.continueWithDefaultBehavior
+    ShowBlockPage:
+      type: object
+      required: ['@odata.type', title, message]
+      properties:
+        '@odata.type':
+          type: string
+          const: microsoft.graph.attributeCollectionStart.showBlockPage
+        title:
+          type: string
+        message:
+          type: string
