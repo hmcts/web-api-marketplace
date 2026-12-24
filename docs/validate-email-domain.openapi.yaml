@@ -22,8 +22,9 @@ paths:
       operationId: validateEmailDomain
       summary: Validate the email domain of someone signing up
       description: |
-        Continues when the whole email domain is in `signUpHook.allowedDomains`, in `config/default.json`, ignoring case. A subdomain
-        has to be listed separately. Any other domain, or a request with no email, gets the block page.
+        Continues when the email domain is accepted by `signUpHook.allowedDomains`, in `config/default.json`,
+        ignoring case: any `.gov.uk` domain, `hmcts.net` or `scrumconnect.com`. Any other domain, or a request
+        with no email, gets the block page.
       security:
         - entraToken: []
       requestBody:

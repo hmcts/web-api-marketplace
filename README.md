@@ -159,7 +159,8 @@ Only Entra can call it: the token it sends is checked before the request is read
 [`docs/validate-email-domain.openapi.yaml`](docs/validate-email-domain.openapi.yaml).
 
 The accepted domains are the same everywhere, in `signUpHook.allowedDomains` in `config/default.json`.
-List them in lower case, with any subdomains listed separately.
+List them in lower case. One starting with a dot, such as `.gov.uk`, accepts every domain under it; any
+other must match exactly.
 
 `SIGN_UP_HOOK_CLIENT_ID` is the client ID of the hook's app registration, set for each environment in
 `charts/amp-marketplace-web/values.yaml`. Where it is blank, every call is refused.

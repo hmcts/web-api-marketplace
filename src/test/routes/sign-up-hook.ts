@@ -35,11 +35,14 @@ describe('Entra asking whether a sign-up may continue', () => {
     });
   });
 
-  test.each(['hmcts.net', 'justice.gov.uk', 'scrumconnect.com'])('%s_should_be_an_accepted_domain', async domain => {
-    const res = await ask(signUpFrom(`ada@${domain}`), await token());
+  test.each(['hmcts.net', 'justice.gov.uk', 'digital.justice.gov.uk', 'scrumconnect.com'])(
+    '%s_should_be_an_accepted_domain',
+    async domain => {
+      const res = await ask(signUpFrom(`ada@${domain}`), await token());
 
-    expect(res.text).to.contain('continueWithDefaultBehavior');
-  });
+      expect(res.text).to.contain('continueWithDefaultBehavior');
+    }
+  );
 
   test('any_other_domain_should_show_the_block_page', async () => {
     const res = await ask(signUpFrom('ada@example.com'), await token()).expect(200);

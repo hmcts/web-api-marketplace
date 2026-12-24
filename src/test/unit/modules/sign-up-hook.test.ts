@@ -7,10 +7,10 @@ import { verifiedApiCaller } from '../../../main/services/Entra';
 
 jest.mock('../../../main/services/Entra', () => ({ verifiedApiCaller: jest.fn() }));
 
-const DOMAINS = ['hmcts.net', 'justice.gov.uk'];
+const DOMAINS = ['.gov.uk', 'hmcts.net'];
 
 describe('sign-up domain check', () => {
-  test.each(['ada@hmcts.net', 'ADA@HMCTS.NET', 'ada@justice.gov.uk'])(
+  test.each(['ada@hmcts.net', 'ADA@HMCTS.NET', 'ada@justice.gov.uk', 'ada@digital.justice.gov.uk', 'ADA@CPS.GOV.UK'])(
     'listed_domain_should_be_allowed_whatever_its_case_%s',
     email => {
       expect(isAllowed(email, DOMAINS)).toBe(true);
@@ -21,6 +21,9 @@ describe('sign-up domain check', () => {
     'ada@example.com',
     'ada@evilhmcts.net',
     'ada@sub.hmcts.net',
+    'ada@evilgov.uk',
+    'ada@gov.uk.example.com',
+    'ada@police.uk',
     'ada@hmcts.net.example.com',
     'ada@hmcts.net@example.com',
     'hmcts.net',
