@@ -16,8 +16,9 @@ const EMAIL_TYPES = new Set<unknown>(['email', 'emailAddress']);
 const CONTINUE = { '@odata.type': 'microsoft.graph.attributeCollectionStart.continueWithDefaultBehavior' };
 const BLOCK = {
   '@odata.type': 'microsoft.graph.attributeCollectionStart.showBlockPage',
-  title: 'Registration is not available',
-  message: 'You need an email address from an approved organisation to register.',
+  title: 'You cannot register with this email address',
+  message:
+    'Use a work email address from a government organisation, such as one ending in .gov.uk or hmcts.net. If you do not have one, contact the API Marketplace team.',
 };
 
 export interface SignUpHookConfig {

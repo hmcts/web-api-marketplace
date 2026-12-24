@@ -154,7 +154,7 @@ it off, so an environment that has just forgotten its settings still refuses to 
 
 Entra can ask this app whether a sign-up may continue, once the person's email is verified. It calls
 `POST /entra/validate-email-domain` (`modules/sign-up-hook`), which accepts the listed email
-domains and shows everyone else a "Registration is not available" page. It applies to new accounts only.
+domains and shows everyone else a "You cannot register with this email address" page. It applies to new accounts only.
 Only Entra can call it: the token it sends is checked before the request is read. The contract is in
 [`docs/validate-email-domain.openapi.yaml`](docs/validate-email-domain.openapi.yaml).
 
