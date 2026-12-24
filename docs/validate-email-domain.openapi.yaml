@@ -22,7 +22,7 @@ paths:
       operationId: validateEmailDomain
       summary: Validate the email domain of someone signing up
       description: |
-        Continues when the whole email domain is in `SIGN_UP_HOOK_ALLOWED_DOMAINS`, ignoring case. A subdomain
+        Continues when the whole email domain is in `signUpHook.allowedDomains`, in `config/default.json`, ignoring case. A subdomain
         has to be listed separately. Any other domain, or a request with no email, gets the block page.
       security:
         - entraToken: []

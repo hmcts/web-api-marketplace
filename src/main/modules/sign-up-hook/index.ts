@@ -4,8 +4,6 @@ import { verifiedApiCaller } from '../../services/Entra';
 import { correlationMiddleware } from '../correlation';
 import { Logger } from '../logging';
 
-import { SignUpHookConfig } from './config';
-
 export const SIGN_UP_HOOK_PATH = '/entra/validate-email-domain';
 export const SIGN_UP_CHECKED = 'SIGN_UP_CHECKED';
 
@@ -21,6 +19,12 @@ const BLOCK = {
   title: 'Registration is not available',
   message: 'You need an email address from an approved organisation to register.',
 };
+
+export interface SignUpHookConfig {
+  // Blank where Entra has no hook.
+  clientId: string;
+  allowedDomains: string[];
+}
 
 interface Identity {
   signInType?: unknown;

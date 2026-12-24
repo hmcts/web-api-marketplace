@@ -3,12 +3,8 @@ import request from 'supertest';
 
 import { Logger } from '../../../main/modules/logging';
 import { SIGN_UP_HOOK_PATH, SignUpHook, isAllowed } from '../../../main/modules/sign-up-hook';
-import { signUpHookConfig } from '../../../main/modules/sign-up-hook/config';
 import { verifiedApiCaller } from '../../../main/services/Entra';
 
-let settings: Record<string, unknown> = {};
-
-jest.mock('config', () => ({ get: (name: string) => settings[name.replace('signUpHook.', '')] }));
 jest.mock('../../../main/services/Entra', () => ({ verifiedApiCaller: jest.fn() }));
 
 const DOMAINS = ['hmcts.net', 'justice.gov.uk'];
@@ -57,25 +53,5 @@ describe('sign-up domain check', () => {
       domain: 'example.com',
     });
     expect(JSON.stringify(event.mock.calls)).not.toContain('ada');
-  });
-});
-
-describe('sign-up hook settings', () => {
-  test('environment_without_a_hook_should_still_start', () => {
-    settings = { clientId: '', allowedDomains: '' };
-
-    expect(signUpHookConfig()).toEqual({ clientId: '', allowedDomains: [] });
-  });
-
-  test('domains_should_be_trimmed_and_lower_cased', () => {
-    settings = { clientId: 'hook', allowedDomains: ' HMCTS.net, justice.gov.uk ,' };
-
-    expect(signUpHookConfig()).toEqual({ clientId: 'hook', allowedDomains: DOMAINS });
-  });
-
-  test('hook_with_an_empty_domain_list_should_stop_the_app_starting', () => {
-    settings = { clientId: 'hook', allowedDomains: ' , ' };
-
-    expect(() => signUpHookConfig()).toThrow('SIGN_UP_HOOK_ALLOWED_DOMAINS');
   });
 });

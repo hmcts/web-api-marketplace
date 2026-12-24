@@ -58,7 +58,7 @@
   },
   "signUpHook": {
     "clientId": "",
-    "allowedDomains": ""
+    "allowedDomains": ["hmcts.net", "justice.gov.uk", "scrumconnect.com"]
   },
   "applications": {
     "maxPerUser": 5

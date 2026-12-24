@@ -36,8 +36,7 @@
     }
   },
   "signUpHook": {
-    "clientId": "SIGN_UP_HOOK_CLIENT_ID",
-    "allowedDomains": "SIGN_UP_HOOK_ALLOWED_DOMAINS"
+    "clientId": "SIGN_UP_HOOK_CLIENT_ID"
   },
   "applications": {
     "role": "APPLICATIONS_ROLE",
