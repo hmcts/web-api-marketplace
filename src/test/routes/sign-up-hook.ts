@@ -15,7 +15,6 @@ const HOOK_CLIENT_ID = '11111111-1111-1111-1111-111111111111';
 const ENTRA_CALLER = '99045fe1-7639-4a75-9d4a-577b6ca3810f';
 const SETTINGS = {
   SIGN_UP_HOOK_CLIENT_ID: HOOK_CLIENT_ID,
-  SIGN_UP_HOOK_ALLOWED_DOMAINS: 'hmcts.net,justice.gov.uk',
 };
 
 describe('Entra asking whether a sign-up may continue', () => {
@@ -36,6 +35,15 @@ describe('Entra asking whether a sign-up may continue', () => {
     });
   });
 
+  test.each(['hmcts.net', 'justice.gov.uk', 'digital.justice.gov.uk', 'scrumconnect.com'])(
+    '%s_should_be_an_accepted_domain',
+    async domain => {
+      const res = await ask(signUpFrom(`ada@${domain}`), await token());
+
+      expect(res.text).to.contain('continueWithDefaultBehavior');
+    }
+  );
+
   test('any_other_domain_should_show_the_block_page', async () => {
     const res = await ask(signUpFrom('ada@example.com'), await token()).expect(200);
 
@@ -45,8 +53,9 @@ describe('Entra asking whether a sign-up may continue', () => {
         actions: [
           {
             '@odata.type': 'microsoft.graph.attributeCollectionStart.showBlockPage',
-            title: 'Registration is not available',
-            message: 'You need an email address from an approved organisation to register.',
+            title: 'You cannot register with this email address',
+            message:
+              'Use a work email address from a government organisation, such as one ending in .gov.uk or hmcts.net. If you do not have one, contact the API Marketplace team.',
           },
         ],
       },
@@ -136,7 +145,7 @@ describe('Entra asking whether a sign-up may continue', () => {
   });
 
   test.each([HOOK_CLIENT_ID, ''])('environment_without_a_hook_should_refuse_a_token_for_"%s"', async aud => {
-    const withoutHook = appWith({ SIGN_UP_HOOK_CLIENT_ID: '', SIGN_UP_HOOK_ALLOWED_DOMAINS: '' });
+    const withoutHook = appWith({ SIGN_UP_HOOK_CLIENT_ID: '' });
 
     const res = await request(withoutHook)
       .post(HOOK_PATH)

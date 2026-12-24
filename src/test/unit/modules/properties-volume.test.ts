@@ -116,12 +116,4 @@ describe('PropertiesVolume', () => {
       expect(get(store, 'entra.tenantId')).toBe('the-tenant');
     }
   );
-
-  test('sign_up_hook_client_id_mounted_from_the_external_tenants_vault_should_reach_its_config', () => {
-    store.secrets = { kvspsextidsbox: { SIGN_UP_HOOK_CLIENT_ID: 'the-hook-client-id' } };
-
-    enable('sandbox');
-
-    expect(get(store, 'signUpHook.clientId')).toBe('the-hook-client-id');
-  });
 });

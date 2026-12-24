@@ -10,7 +10,6 @@ export class PropertiesVolume {
       this.mountedVaults().forEach(vault => {
         this.setSessionSecrets(vault);
         this.setEntraSecrets(vault);
-        this.setSignUpHookClientId(vault);
         this.setAppInsightsSecret(vault);
       });
     }
@@ -25,10 +24,6 @@ export class PropertiesVolume {
     this.setSecret(`secrets.${vault}.ENTRA_CLIENT_ID`, 'entra.clientId');
     this.setSecret(`secrets.${vault}.ENTRA_CLIENT_SECRET`, 'entra.clientSecret');
     this.setSecret(`secrets.${vault}.ENTRA_TENANT_ID`, 'entra.tenantId');
-  }
-
-  private setSignUpHookClientId(vault: string): void {
-    this.setSecret(`secrets.${vault}.SIGN_UP_HOOK_CLIENT_ID`, 'signUpHook.clientId');
   }
 
   // AppInsights reads the shared vault's key, whichever vault is mounted.

@@ -22,8 +22,9 @@ paths:
       operationId: validateEmailDomain
       summary: Validate the email domain of someone signing up
       description: |
-        Continues when the whole email domain is in `SIGN_UP_HOOK_ALLOWED_DOMAINS`, ignoring case. A subdomain
-        has to be listed separately. Any other domain, or a request with no email, gets the block page.
+        Continues when the email domain is accepted by `signUpHook.allowedDomains`, in `config/default.json`,
+        ignoring case: any `.gov.uk` domain, `hmcts.net` or `scrumconnect.com`. Any other domain, or a request
+        with no email, gets the block page.
       security:
         - entraToken: []
       requestBody:
@@ -67,8 +68,8 @@ paths:
                       '@odata.type': microsoft.graph.onAttributeCollectionStartResponseData
                       actions:
                         - '@odata.type': microsoft.graph.attributeCollectionStart.showBlockPage
-                          title: Registration is not available
-                          message: You need an email address from an approved organisation to register.
+                          title: You cannot register with this email address
+                          message: Use a work email address from a government organisation, such as one ending in .gov.uk or hmcts.net. If you do not have one, contact the API Marketplace team.
         '400':
           description: The caller was verified but the body is not valid JSON.
         '401':

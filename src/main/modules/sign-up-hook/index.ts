@@ -4,8 +4,6 @@ import { verifiedApiCaller } from '../../services/Entra';
 import { correlationMiddleware } from '../correlation';
 import { Logger } from '../logging';
 
-import { SignUpHookConfig } from './config';
-
 export const SIGN_UP_HOOK_PATH = '/entra/validate-email-domain';
 export const SIGN_UP_CHECKED = 'SIGN_UP_CHECKED';
 
@@ -18,9 +16,16 @@ const EMAIL_TYPES = new Set<unknown>(['email', 'emailAddress']);
 const CONTINUE = { '@odata.type': 'microsoft.graph.attributeCollectionStart.continueWithDefaultBehavior' };
 const BLOCK = {
   '@odata.type': 'microsoft.graph.attributeCollectionStart.showBlockPage',
-  title: 'Registration is not available',
-  message: 'You need an email address from an approved organisation to register.',
+  title: 'You cannot register with this email address',
+  message:
+    'Use a work email address from a government organisation, such as one ending in .gov.uk or hmcts.net. If you do not have one, contact the API Marketplace team.',
 };
+
+export interface SignUpHookConfig {
+  // Blank where Entra has no hook.
+  clientId: string;
+  allowedDomains: string[];
+}
 
 interface Identity {
   signInType?: unknown;
@@ -45,9 +50,13 @@ export class SignUpHook {
   }
 }
 
-// The whole domain must match, so a subdomain has to be listed in its own right.
+// An entry starting with a dot, such as `.gov.uk`, accepts every domain under it. Any other must match exactly.
 export function isAllowed(email: string | undefined, allowedDomains: string[]): boolean {
-  return !!email && email.lastIndexOf('@') > 0 && allowedDomains.includes(domainOf(email));
+  if (!email || email.lastIndexOf('@') < 1) {
+    return false;
+  }
+  const domain = domainOf(email);
+  return allowedDomains.some(allowed => (allowed.startsWith('.') ? domain.endsWith(allowed) : domain === allowed));
 }
 
 function entraOnly(clientId: string): RequestHandler {

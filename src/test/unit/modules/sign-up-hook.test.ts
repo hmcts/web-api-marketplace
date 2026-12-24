@@ -3,18 +3,14 @@ import request from 'supertest';
 
 import { Logger } from '../../../main/modules/logging';
 import { SIGN_UP_HOOK_PATH, SignUpHook, isAllowed } from '../../../main/modules/sign-up-hook';
-import { signUpHookConfig } from '../../../main/modules/sign-up-hook/config';
 import { verifiedApiCaller } from '../../../main/services/Entra';
 
-let settings: Record<string, unknown> = {};
-
-jest.mock('config', () => ({ get: (name: string) => settings[name.replace('signUpHook.', '')] }));
 jest.mock('../../../main/services/Entra', () => ({ verifiedApiCaller: jest.fn() }));
 
-const DOMAINS = ['hmcts.net', 'justice.gov.uk'];
+const DOMAINS = ['.gov.uk', 'hmcts.net'];
 
 describe('sign-up domain check', () => {
-  test.each(['ada@hmcts.net', 'ADA@HMCTS.NET', 'ada@justice.gov.uk'])(
+  test.each(['ada@hmcts.net', 'ADA@HMCTS.NET', 'ada@justice.gov.uk', 'ada@digital.justice.gov.uk', 'ADA@CPS.GOV.UK'])(
     'listed_domain_should_be_allowed_whatever_its_case_%s',
     email => {
       expect(isAllowed(email, DOMAINS)).toBe(true);
@@ -25,6 +21,9 @@ describe('sign-up domain check', () => {
     'ada@example.com',
     'ada@evilhmcts.net',
     'ada@sub.hmcts.net',
+    'ada@evilgov.uk',
+    'ada@gov.uk.example.com',
+    'ada@police.uk',
     'ada@hmcts.net.example.com',
     'ada@hmcts.net@example.com',
     'hmcts.net',
@@ -57,25 +56,5 @@ describe('sign-up domain check', () => {
       domain: 'example.com',
     });
     expect(JSON.stringify(event.mock.calls)).not.toContain('ada');
-  });
-});
-
-describe('sign-up hook settings', () => {
-  test('environment_without_a_hook_should_still_start', () => {
-    settings = { clientId: '', allowedDomains: '' };
-
-    expect(signUpHookConfig()).toEqual({ clientId: '', allowedDomains: [] });
-  });
-
-  test('domains_should_be_trimmed_and_lower_cased', () => {
-    settings = { clientId: 'hook', allowedDomains: ' HMCTS.net, justice.gov.uk ,' };
-
-    expect(signUpHookConfig()).toEqual({ clientId: 'hook', allowedDomains: DOMAINS });
-  });
-
-  test('hook_with_an_empty_domain_list_should_stop_the_app_starting', () => {
-    settings = { clientId: 'hook', allowedDomains: ' , ' };
-
-    expect(() => signUpHookConfig()).toThrow('SIGN_UP_HOOK_ALLOWED_DOMAINS');
   });
 });
