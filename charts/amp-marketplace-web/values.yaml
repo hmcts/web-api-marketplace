@@ -20,6 +20,6 @@ nodejs:
     ENTRA_REDIRECT_URI: https://amp-marketplace-web.{{ .Values.global.environment }}.platform.hmcts.net/auth/callback
     ENTRA_POST_LOGOUT_REDIRECT_URI: https://amp-marketplace-web.{{ .Values.global.environment }}.platform.hmcts.net/
     # The Entra app registration of the sign-up hook, amp-sign-up-domain-check in hmcts/external-entra-id.
-    SIGN_UP_HOOK_CLIENT_ID: '{{ if eq .Values.global.environment `sandbox` }}932dd5e6-3a96-40d9-9075-61f6e07468f2{{ end }}'
+    SIGN_UP_HOOK_CLIENT_ID: '{{ if eq .Values.global.environment `sandbox` }}932dd5e6-3a96-40d9-9075-61f6e07468f2{{ else if has .Values.global.environment (list `demo` `aat`) }}e4d5f8d6-9f7d-4876-972a-d2add6569f57{{ end }}'
     # Still being built, so shown only where it is worked on and the functional tests run.
     FEATURE_RECORD_DECISION: '{{ if has .Values.global.environment (list `sandbox` `aat` `preview`) }}true{{ else }}false{{ end }}'
