@@ -48,13 +48,20 @@ You need Docker Desktop running and the Azure CLI signed in (`az login`).
    az acr login --name hmctsprod
    ```
 
-2. Build the web image and start everything. The first build takes a few minutes.
+2. Make throwaway values for the session secret and the mock's client secret. They go in
+   `.env`, which is not committed, and only need making once.
+
+   ```bash
+   printf 'SESSION_SECRET=%s\nENTRA_CLIENT_SECRET=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 16)" > .env
+   ```
+
+3. Build the web image and start everything. The first build takes a few minutes.
 
    ```bash
    docker compose up --build
    ```
 
-3. Open <http://localhost:3344>, choose **Sign in** and enter `local@amp.com` as the username.
+4. Open <http://localhost:3344>, choose **Sign in** and enter `local@amp.com` as the username.
    There is no password.
 
 | Username             | Signs in as                                   |
